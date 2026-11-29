@@ -10,7 +10,7 @@ import { brandKind } from '@/lib/brandKind'
 import { cache } from 'react'
 
 // Regenerate every hour — same cadence as homepage
-export const revalidate = 3600
+export const revalidate = 86400 // daily backstop; a stock change refreshes the hub at once (revalidateProductPage, src/lib/stock.ts)
 
 
 type Props = { params: Promise<{ make: string }> }

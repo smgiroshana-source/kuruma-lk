@@ -29,12 +29,14 @@ const DamageTag = ({ small = false }: { small?: boolean }) => (
   <span className={`absolute ${small ? 'left-0.5 bottom-0.5 text-[7px] px-1' : 'left-2 top-2 text-[10px] px-2 py-0.5'} font-black tracking-wide rounded bg-amber-500 text-white shadow pointer-events-none`}>DAMAGE</span>
 )
 
-export default function ProductDetailPage() {
+export default function ProductDetailPage({ initial }: { initial?: { product: any; related: any[] } } = {}) {
   const params = useParams()
   const router = useRouter()
-  const [product, setProduct] = useState<any>(null)
-  const [related, setRelated] = useState<any[]>([])
-  const [loading, setLoading] = useState(true)
+  // The server page hands over the product (2026-11-26): it is in the cached
+  // HTML, so no API call and no loading skeleton. The fetch stays as a fallback.
+  const [product, setProduct] = useState<any>(initial?.product ?? null)
+  const [related, setRelated] = useState<any[]>(initial?.related ?? [])
+  const [loading, setLoading] = useState(!initial?.product)
   const [error, setError] = useState('')
   const [activeImage, setActiveImage] = useState(0)
   const [lightbox, setLightbox] = useState(false)
@@ -51,8 +53,8 @@ export default function ProductDetailPage() {
       } catch { setError('Failed to load product') }
       setLoading(false)
     }
-    if (params.id) fetchProduct()
-  }, [params.id])
+    if (params.id && !initial?.product) fetchProduct()
+  }, [params.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   function buildWhatsAppUrl() {
     if (!product || !product.vendor) return '#'

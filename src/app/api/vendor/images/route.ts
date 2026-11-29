@@ -4,6 +4,7 @@
 // FEATURE: 5 (Image delete option in vendor portal)
 // ============================================================
 
+import { withThumbs } from '@/lib/image'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabase } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -109,7 +110,7 @@ export async function POST(req: NextRequest) {
     // Delete from Supabase Storage
     const urlMatch = image.url.match(/product-images\/(.+)$/)
     if (urlMatch) {
-      await admin.storage.from('product-images').remove([urlMatch[1]])
+      await admin.storage.from('product-images').remove(withThumbs([urlMatch[1]]))
     }
 
     // Delete database record

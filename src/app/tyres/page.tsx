@@ -7,7 +7,7 @@ import { SITE_URL } from '@/lib/siteUrl'
 // Tyre hub — lists every size currently in stock, linking to /tyres/[size].
 // Sri Lankan tyre buyers search by size ("195/65R15 price in sri lanka");
 // this page + the size pages capture those queries.
-export const revalidate = 3600
+export const revalidate = 86400 // daily backstop; a stock change refreshes the hub at once (revalidateProductPage, src/lib/stock.ts)
 
 
 export const metadata: Metadata = {

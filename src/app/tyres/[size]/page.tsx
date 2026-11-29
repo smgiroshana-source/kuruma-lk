@@ -9,7 +9,7 @@ import { safeJsonLd } from '@/lib/security'
 
 // Tyre size landing pages — /tyres/195-65-r15 targets "195/65R15 price sri
 // lanka"-style queries, the dominant way tyre buyers search.
-export const revalidate = 3600
+export const revalidate = 86400 // daily backstop; a stock change refreshes the hub at once (revalidateProductPage, src/lib/stock.ts)
 
 
 type Props = { params: Promise<{ size: string }> }

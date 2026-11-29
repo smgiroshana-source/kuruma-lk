@@ -77,9 +77,15 @@ export async function middleware(request: NextRequest) {
 // URLs × crawlers = the Hobby overage of Aug 2026) and added a Supabase
 // auth round trip to every signed-in page view. Storefront auth is
 // client-side (AuthProvider); server-side cookie reads exist only in /api.
+//
+// The two PUBLIC storefront reads are left out too (2026-11-26): /api/store
+// (the full parts feed) and /api/products/[id]. Both are anonymous, read-only
+// and set their own CDN cache header — this function stamped "no-store" over
+// it, so every search downloaded 5.5 MB fresh from the database and paid a
+// Supabase auth call first.
 export const config = {
   matcher: [
-    '/api/:path*',
+    '/api/((?!store$|products/).*)',
     '/vendor/:path*',
     '/admin/:path*',
     '/login',

@@ -4,6 +4,7 @@ import { createServerSupabase } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { revalidatePath } from 'next/cache'
 import sharp from 'sharp'
+import { THUMB_PX, THUMB_SUFFIX } from '@/lib/image'
 
 export async function POST(req: NextRequest) {
   // Refuse on the declared length BEFORE the body is parsed. The check on
@@ -80,6 +81,13 @@ export async function POST(req: NextRequest) {
   if (uploadError) return NextResponse.json({ error: 'Upload failed: ' + uploadError.message }, { status: 500 })
 
   const { data: urlData } = admin.storage.from('product-images').getPublicUrl(fileName)
+
+  // The storefront card's small copy (2026-11-26, src/lib/image.ts). Never
+  // fails the upload: a card with no thumb falls back to the original.
+  try {
+    const thumb = await sharp(buffer).resize(THUMB_PX, THUMB_PX, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 70 }).toBuffer()
+    await admin.storage.from('product-images').upload(fileName + THUMB_SUFFIX, thumb, { contentType: 'image/webp', upsert: true, cacheControl: '31536000' })
+  } catch { /* the card shows the original instead */ }
 
   // A damage photo (stock count's damage window, 2026-10-01) is flagged and
   // goes after the product's own photos, so it never becomes the cover

@@ -43,8 +43,10 @@ export async function GET() {
     synonyms: (synonymsRes.data || []).map(s => s.keywords),
   })
 
-  // Cache at CDN edge for 1 hour, serve stale for up to 4 hours (reduces Fast Origin Transfer)
-  response.headers.set('Cache-Control', 's-maxage=3600, stale-while-revalidate=14400')
+  // CDN cache: 15 minutes fresh, then served stale while one refresh runs.
+  // It never actually cached until 2026-11-26 — the middleware overwrote this
+  // header with no-store (it no longer runs on this route).
+  response.headers.set('Cache-Control', 's-maxage=900, stale-while-revalidate=3600')
 
   return response
 }

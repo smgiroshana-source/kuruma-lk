@@ -4,6 +4,7 @@
 // FEATURE: 3 (bulk_delete for super admin)
 // ============================================================
 
+import { withThumbs } from '@/lib/image'
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createServerSupabase } from '@/lib/supabase/server'
@@ -54,7 +55,7 @@ export async function POST(request: NextRequest) {
       const { data: images } = await admin.from('product_images').select('url').eq('product_id', productId)
       if (images && images.length > 0) {
         const paths = images.map((img: any) => { const m = img.url.match(/product-images\/(.+)$/); return m ? m[1] : null }).filter(Boolean)
-        if (paths.length > 0) await admin.storage.from('product-images').remove(paths)
+        if (paths.length > 0) await admin.storage.from('product-images').remove(withThumbs(paths as string[]))
       }
       await admin.from('product_images').delete().eq('product_id', productId)
       const { error } = await admin.from('products').delete().eq('id', productId)
@@ -78,7 +79,7 @@ export async function POST(request: NextRequest) {
         const paths = images
           .map((img: any) => { const m = img.url.match(/product-images\/(.+)$/); return m ? m[1] : null })
           .filter(Boolean)
-        if (paths.length > 0) await admin.storage.from('product-images').remove(paths)
+        if (paths.length > 0) await admin.storage.from('product-images').remove(withThumbs(paths as string[]))
       }
 
       await admin.from('product_images').delete().in('product_id', productIds)

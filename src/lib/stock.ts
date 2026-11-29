@@ -10,9 +10,21 @@ import { revalidatePath } from 'next/cache'
  */
 export async function revalidateProductPage(admin: SupabaseClient, productId: string): Promise<void> {
   try {
-    const { data } = await admin.from('products').select('slug').eq('id', productId).maybeSingle()
+    const { data } = await admin.from('products').select('slug, make, model, tyre_width, tyre_profile, tyre_rim').eq('id', productId).maybeSingle()
     if (data?.slug) revalidatePath(`/product/${data.slug}`)
     revalidatePath(`/product/${productId}`)
+    // The hub pages listing it (2026-11-26): they now refresh daily instead of
+    // hourly, so a sale or a new arrival tells its make / model / tyre-size
+    // page directly. Marking a page stale is free; it re-renders on its next visit.
+    const toSlug = (v: string) => v.trim().toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '').replace(/^-+|-+$/g, '')
+    if (data?.make) {
+      revalidatePath(`/${toSlug(data.make)}`)
+      if (data.model) revalidatePath(`/${toSlug(data.make)}/${toSlug(data.model)}`)
+    }
+    if (data?.tyre_width && data.tyre_profile && data.tyre_rim) {
+      revalidatePath(`/tyres/${data.tyre_width}-${data.tyre_profile}-r${data.tyre_rim}`)
+      revalidatePath('/tyres')
+    }
   } catch { /* outside a request (scripts) or a lookup blip — the 7-day refresh catches it */ }
 }
 

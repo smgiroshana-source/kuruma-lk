@@ -4,6 +4,8 @@ import { safeJsonLd } from '@/lib/security'
 import { notFound, redirect } from 'next/navigation'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { isUUID } from '@/lib/slug'
+import { pgSafe } from '@/lib/security'
+import { cache } from 'react'
 import ProductDetailClient from './ProductDetail'
 import { SITE_URL } from '@/lib/siteUrl'
 import { describeProduct } from '@/lib/productDescription'
@@ -35,16 +37,17 @@ async function findProduct(admin: ReturnType<typeof createAdminClient>, idOrSlug
   return q.single() as Promise<{ data: any; error: any }>
 }
 
+// Everything the page shows, read ONCE per render: metadata, JSON-LD and the
+// page itself used to run three separate queries for the same row.
+const PUBLIC_SELECT = 'id, vendor_id, sku, name, description, category, make, model, model_code, year, condition, side, color, oem_code, price, show_price, quantity, slug, product_type, tyre_width, tyre_profile, tyre_rim, origin_country, created_at, vendor:vendors(id, name, slug, location, phone, whatsapp), images:product_images(id, url, sort_order, is_damage, damage_resolved_at)'
+const loadProduct = cache((idOrSlug: string) => findProduct(createAdminClient(), idOrSlug, PUBLIC_SELECT))
+
 // Dynamic SEO metadata for each product
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params
 
   try {
-    const admin = createAdminClient()
-    const { data: product } = await findProduct(
-      admin, id,
-      'name, description, price, show_price, category, condition, make, model, model_code, year, side, color, oem_code, sku, slug, quantity, product_type, tyre_width, tyre_profile, tyre_rim, origin_country, vendor:vendors(name, location), images:product_images(url, sort_order, is_damage, damage_resolved_at)'
-    )
+    const { data: product } = await loadProduct(id)
 
     if (!product) {
       return {
@@ -135,11 +138,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 // JSON-LD structured data for rich snippets in Google
 async function getProductJsonLd(idOrSlug: string) {
   try {
-    const admin = createAdminClient()
-    const { data: product } = await findProduct(
-      admin, idOrSlug,
-      'name, description, price, show_price, category, condition, make, model, model_code, year, side, color, oem_code, sku, slug, quantity, product_type, tyre_width, tyre_profile, tyre_rim, origin_country, vendor:vendors(name, location), images:product_images(url, sort_order, is_damage, damage_resolved_at)'
-    )
+    const { data: product } = await loadProduct(idOrSlug)
 
     if (!product) return null
 
@@ -206,11 +205,21 @@ export default async function ProductPage({ params }: Props) {
 
   // Full product for the server-rendered details section below (also serves as
   // the slug-existence check → proper 404 for unknown slugs).
-  const { data: product } = await findProduct(
-    admin, id,
-    'name, description, price, show_price, category, condition, make, model, model_code, year, side, color, oem_code, sku, quantity, product_type, tyre_width, tyre_profile, tyre_rim, origin_country, vendor:vendors(name, location)'
-  )
+  const { data: product } = await loadProduct(id)
   if (!product) notFound()
+
+  // Related parts, read here so the cached page carries everything the
+  // browser shows — the page used to fetch /api/products/[id] after loading
+  // (an uncached function call on every view, and a blank gallery for Google).
+  const { data: related } = await admin
+    .from('products')
+    .select('id, name, price, show_price, category, condition, make, model, slug, images:product_images(url, sort_order, is_damage, damage_resolved_at)')
+    .eq('is_active', true)
+    .neq('id', product.id)
+    .or(`vendor_id.eq.${product.vendor_id},category.eq."${pgSafe(product.category)}"`)
+    .gt('quantity', 0)
+    .limit(8)
+  const initialProduct = { ...product, images: storefrontImages(product.images as any[]).all }
 
   const jsonLd = await getProductJsonLd(id)
 
@@ -281,7 +290,7 @@ export default async function ProductPage({ params }: Props) {
         <span className="text-slate-600 font-semibold">{product.name}</span>
       </nav>
 
-      <ProductDetailClient />
+      <ProductDetailClient initial={{ product: initialProduct, related: related || [] }} />
 
       {/* Server-rendered part details — substantive, unique, crawlable content
           on every listing (Search Console flagged the client-rendered pages as

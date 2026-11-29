@@ -40,5 +40,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     .gt('quantity', 0)
     .limit(8)
 
-  return NextResponse.json({ product, related: related || [] })
+  const res = NextResponse.json({ product, related: related || [] })
+  // Public and anonymous: let the CDN answer repeats (the product page itself
+  // now carries this data; this route is only its fallback)
+  res.headers.set('Cache-Control', 's-maxage=600, stale-while-revalidate=3600')
+  return res
 }

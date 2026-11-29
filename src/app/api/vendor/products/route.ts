@@ -4,6 +4,7 @@
 // FEATURES: 1 (SKU duplicate check), 2 (bulk_create with mode), 3 (bulk_delete)
 // ============================================================
 
+import { withThumbs } from '@/lib/image'
 import { NextRequest, NextResponse } from 'next/server'
 import { damageLine, repairedLine } from '@/lib/damage'
 import { roleAllows, forbidden, pgSafe, isUUID, MAX_UPLOAD_BYTES } from '@/lib/security'
@@ -531,7 +532,7 @@ export async function POST(req: NextRequest) {
       const paths = images.map((img: any) => {
         try { const u = new URL(img.url); return u.pathname.split('/product-images/')[1] || null } catch { return null }
       }).filter((p): p is string => !!p)
-      if (paths.length > 0) await admin.storage.from('product-images').remove(paths)
+      if (paths.length > 0) await admin.storage.from('product-images').remove(withThumbs(paths as string[]))
     }
     revalidatePath('/')
     return NextResponse.json({ success: true, message: 'Product deleted' })
@@ -594,7 +595,7 @@ export async function POST(req: NextRequest) {
     // Only remove storage files for products that actually went
     const paths = deleted.flatMap(id => pathsByProduct.get(id) || [])
     for (let i = 0; i < paths.length; i += 100) {
-      await admin.storage.from('product-images').remove(paths.slice(i, i + 100))
+      await admin.storage.from('product-images').remove(withThumbs(paths.slice(i, i + 100) as string[]))
     }
 
     revalidatePath('/')
