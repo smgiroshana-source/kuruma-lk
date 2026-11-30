@@ -2,6 +2,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { fetchAllRows } from '@/lib/fetchAll'
 import type { MetadataRoute } from 'next'
 import { SITE_URL } from '@/lib/siteUrl'
+import { partPageOf, PART_PAGE_MIN } from '@/lib/partPages'
 
 
 // Rebuilt once a day so new stock joins (it was built only at deploy time)
@@ -14,7 +15,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // stopped at 5,000 while 6,170 were live, and the hub counts below came
   // from one unpaginated read. One read feeds the products AND the hubs.
   const rows: any[] = await fetchAllRows((from, to) => (admin.from('products') as any)
-    .select('id, slug, updated_at, created_at, make, model, tyre_width, tyre_profile, tyre_rim')
+    .select('id, slug, name, category, vendor_id, updated_at, created_at, make, model, tyre_width, tyre_profile, tyre_rim')
     .eq('is_active', true)
     .gt('quantity', 0)
     .order('created_at', { ascending: false })
@@ -75,6 +76,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // the model-level queries that dominate the SL parts market.
   const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '').replace(/^-+|-+$/g, '')
   const modelCounts = new Map<string, number>()
+  const partCounts = new Map<string, number>() // car + part-type pages (src/lib/partPages.ts)
   const sizeCounts = new Map<string, number>()
   for (const row of (makeRows || [])) {
     if (row.make && row.model) {
@@ -83,6 +85,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         const key = `${mk}/${md}`
         modelCounts.set(key, (modelCounts.get(key) || 0) + 1)
         touch(key, row)
+        const part = partPageOf(row.name, row.category)
+        if (part) {
+          const pk = `${key}/${part.slug}`
+          partCounts.set(pk, (partCounts.get(pk) || 0) + 1)
+          touch(pk, row)
+        }
       }
     }
     if (row.tyre_width && row.tyre_profile && row.tyre_rim) {
@@ -100,6 +108,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.9,
     }))
 
+  const partPages: MetadataRoute.Sitemap = [...partCounts.entries()]
+    .filter(([path, count]) => count >= PART_PAGE_MIN && (modelCounts.get(path.slice(0, path.lastIndexOf('/'))) || 0) >= 3)
+    .map(([path]) => ({
+      url: `${SITE_URL}/${path}`,
+      lastModified: hubChanged.get(path) || newest,
+      changeFrequency: 'daily' as const,
+      priority: 0.85,
+    }))
+
   // Tyre pages — the /tyres hub plus one page per in-stock size
   const tyrePages: MetadataRoute.Sitemap = sizeCounts.size === 0 ? [] : [
     { url: `${SITE_URL}/tyres`, lastModified: newest, changeFrequency: 'daily' as const, priority: 0.9 },
@@ -111,5 +128,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     })),
   ]
 
-  return [...staticPages, ...makePages, ...modelPages, ...tyrePages, ...productPages]
+  // Shop pages — /shop/<slug> for every approved shop with stock (2026-11-29)
+  const { data: vendors, error: vErr } = await admin.from('vendors').select('id, slug').eq('status', 'approved')
+  if (vErr) throw vErr
+  const shopChanged = new Map<string, Date>()
+  for (const r of rows) { const d = changed(r); const cur = shopChanged.get(r.vendor_id); if (!cur || d > cur) shopChanged.set(r.vendor_id, d) }
+  const shopPages: MetadataRoute.Sitemap = (vendors || []).filter(v => v.slug && shopChanged.has(v.id)).map(v => ({
+    url: `${SITE_URL}/shop/${v.slug}`, lastModified: shopChanged.get(v.id), changeFrequency: 'daily' as const, priority: 0.9,
+  }))
+
+  return [...staticPages, ...shopPages, ...makePages, ...modelPages, ...partPages, ...tyrePages, ...productPages]
 }

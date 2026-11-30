@@ -43,9 +43,16 @@ type Props = {
   // with its in-stock sizes (src/lib/brandKind.ts)
   noun?: 'Parts' | 'Tyres' | 'Tubes' | 'Tyres & Tubes'
   sizes?: { label: string; slug: string; count: number }[]
+  // Car + part-type pages (2026-11-29, src/lib/partPages.ts): their own H1,
+  // a deeper breadcrumb, a written intro, and crawlable links to part pages
+  heading?: string
+  crumbs?: { name: string; href: string }[]
+  intro?: { title: string; paragraphs: string[] }
+  partLinks?: { label: string; href: string; count: number }[]
+  partLinksTitle?: string
 }
 
-export default function MakePageClient({ makeSlug, displayName, products, topCategories = [], faqs = [], noun = 'Parts', sizes = [] }: Props) {
+export default function MakePageClient({ makeSlug, displayName, products, topCategories = [], faqs = [], noun = 'Parts', sizes = [], heading, crumbs = [], intro, partLinks = [], partLinksTitle }: Props) {
   const isParts = noun === 'Parts'
   const lower = noun.toLowerCase()
   const [selectedCategory, setSelectedCategory] = useState('All')
@@ -152,10 +159,11 @@ export default function MakePageClient({ makeSlug, displayName, products, topCat
             <a href="/" className="hover:text-[#ff6b35] transition-colors">Home</a>
             <span className="mx-1.5">›</span>
             {!isParts && <><a href="/tyres" className="hover:text-[#ff6b35] transition-colors">Tyres</a><span className="mx-1.5">›</span></>}
-            <span className="text-[#555] font-semibold">{displayName} {noun}</span>
+            {crumbs.map(c => <span key={c.href}><a href={c.href} className="hover:text-[#ff6b35] transition-colors">{c.name}</a><span className="mx-1.5">›</span></span>)}
+            <span className="text-[#555] font-semibold">{heading || `${displayName} ${noun}`}</span>
           </nav>
           <h1 className="text-[22px] sm:text-2xl font-black text-[#111] leading-tight">
-            {displayName} {noun} <span className="text-[#aaa] font-semibold text-[18px]">Sri Lanka</span>
+            {heading || `${displayName} ${noun}`} <span className="text-[#aaa] font-semibold text-[18px]">{heading ? 'Price in Sri Lanka' : 'Sri Lanka'}</span>
           </h1>
           <p className="text-sm text-[#888] mt-1">
             {filteredProducts.length.toLocaleString()} {isParts ? `part${filteredProducts.length !== 1 ? 's' : ''}` : 'in stock'} available
@@ -354,7 +362,12 @@ export default function MakePageClient({ makeSlug, displayName, products, topCat
       {/* ── SEO content: intro + popular categories + FAQ (server-rendered) ── */}
       <section className="max-w-[1200px] mx-auto px-4 sm:px-6 mt-4 mb-2">
         <div className="bg-white border border-[#eee] rounded-2xl p-5 sm:p-7">
-          {isParts ? (<>
+          {intro ? (<>
+          <h2 className="text-lg sm:text-xl font-black text-[#222] mb-2">{intro.title}</h2>
+          <div className="space-y-2 max-w-3xl">
+            {intro.paragraphs.map((t, i) => <p key={i} className="text-sm text-[#666] leading-relaxed">{t}</p>)}
+          </div>
+          </>) : isParts ? (<>
           <h2 className="text-lg sm:text-xl font-black text-[#222] mb-2">{displayName} Spare Parts in Sri Lanka</h2>
           <p className="text-sm text-[#666] leading-relaxed max-w-3xl">
             Looking for {displayName} spare parts in Sri Lanka? kuruma.lk lists {products.length.toLocaleString()} {displayName} part{products.length === 1 ? '' : 's'} and accessories from trusted dealers — new-genuine, brand-new aftermarket and quality reconditioned. Compare options, check the condition and price on each listing, and contact the seller directly by WhatsApp or phone.
@@ -378,6 +391,20 @@ export default function MakePageClient({ makeSlug, displayName, products, topCat
             </div>
           )}
           </>)}
+
+          {partLinks.length > 0 && (
+            <div className="mt-5">
+              <h3 className="text-sm font-bold text-[#333] mb-2">{partLinksTitle || `Shop ${displayName} parts by type`}</h3>
+              <div className="flex flex-wrap gap-2">
+                {partLinks.map(l => (
+                  <a key={l.href} href={l.href}
+                    className="text-xs font-semibold text-[#444] bg-[#f5f5f5] hover:bg-[#ffe9df] hover:text-[#ff6b35] border border-[#eee] rounded-full px-3 py-1.5 transition">
+                    {l.label} <span className="text-[#aaa] font-normal">({l.count})</span>
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
 
           {topCategories.length > 0 && (
             <div className="mt-5">

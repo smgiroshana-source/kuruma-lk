@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { revalidatePath } from 'next/cache'
+import { partPageOf } from './partPages'
 
 /**
  * Product pages are cached (ISR). Every stock change — sale, return, GRN,
@@ -10,7 +11,7 @@ import { revalidatePath } from 'next/cache'
  */
 export async function revalidateProductPage(admin: SupabaseClient, productId: string): Promise<void> {
   try {
-    const { data } = await admin.from('products').select('slug, make, model, tyre_width, tyre_profile, tyre_rim').eq('id', productId).maybeSingle()
+    const { data } = await admin.from('products').select('slug, name, category, make, model, tyre_width, tyre_profile, tyre_rim').eq('id', productId).maybeSingle()
     if (data?.slug) revalidatePath(`/product/${data.slug}`)
     revalidatePath(`/product/${productId}`)
     // The hub pages listing it (2026-11-26): they now refresh daily instead of
@@ -19,7 +20,11 @@ export async function revalidateProductPage(admin: SupabaseClient, productId: st
     const toSlug = (v: string) => v.trim().toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '').replace(/^-+|-+$/g, '')
     if (data?.make) {
       revalidatePath(`/${toSlug(data.make)}`)
-      if (data.model) revalidatePath(`/${toSlug(data.make)}/${toSlug(data.model)}`)
+      if (data.model) {
+        revalidatePath(`/${toSlug(data.make)}/${toSlug(data.model)}`)
+        const part = partPageOf(data.name, data.category)
+        if (part) revalidatePath(`/${toSlug(data.make)}/${toSlug(data.model)}/${part.slug}`)
+      }
     }
     if (data?.tyre_width && data.tyre_profile && data.tyre_rim) {
       revalidatePath(`/tyres/${data.tyre_width}-${data.tyre_profile}-r${data.tyre_rim}`)

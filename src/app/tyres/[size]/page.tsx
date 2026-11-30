@@ -1,5 +1,6 @@
 import { storefrontImages } from '@/lib/damage'
 import type { Metadata } from 'next'
+import CardImg from '@/components/CardImg'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -145,7 +146,7 @@ export default async function TyreSizePage({ params }: Props) {
                 className="relative bg-white rounded-xl border border-slate-200 hover:border-orange-400 overflow-hidden transition-colors">
                 {img
                   // eslint-disable-next-line @next/next/no-img-element
-                  ? <img src={img.url} alt={p.name} loading="lazy" className="w-full aspect-square object-cover" />
+                  ? <CardImg url={img.url} alt={p.name} className="w-full aspect-square object-cover" />
                   : <ProductThumb product={p} variant="card" className="w-full aspect-square" />}
                 {g.damage.length > 0 && (
                   <span className="absolute top-2 left-2 text-[10px] font-black px-1.5 py-0.5 rounded bg-amber-500 text-white shadow">⚠ Damage photos</span>

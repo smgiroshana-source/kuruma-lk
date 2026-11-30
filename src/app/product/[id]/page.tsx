@@ -9,6 +9,7 @@ import { cache } from 'react'
 import ProductDetailClient from './ProductDetail'
 import { SITE_URL } from '@/lib/siteUrl'
 import { describeProduct } from '@/lib/productDescription'
+import { partPageOf } from '@/lib/partPages'
 
 // Product pages are cached (ISR) and refreshed on demand whenever the product,
 // its photos or its stock changes (revalidateProductPage, src/lib/stock.ts),
@@ -67,8 +68,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     const canonicalSlug = (product as any).slug || id
     const canonicalUrl = `${SITE_URL}/product/${canonicalSlug}`
 
-    const conditionLabel = product.condition ? ` (${product.condition})` : ''
-    const title = `${product.name}${conditionLabel} Sri Lanka`
+    // Written the way people search (2026-11-29, Search Console): "<part> price
+    // in sri lanka". The condition only when the name doesn't already say it.
+    const cond = String(product.condition || '')
+    const conditionLabel = cond && !String(product.name).toLowerCase().includes(cond.toLowerCase()) ? ` (${cond})` : ''
+    const title = `${product.name}${conditionLabel} Price in Sri Lanka`
     // Per-product uniqueness first: lead with the seller's own description text
     // when it exists (Search Console flagged the old one-template-fits-all
     // descriptions as thin/duplicate), then layer part-specific facts.
@@ -239,7 +243,12 @@ export default async function ProductPage({ params }: Props) {
     crumbs.push({ name: `${tyreSize} Tyres`, href: `/tyres/${tyreSizeSlug}` })
   } else if (product.make) {
     crumbs.push({ name: `${product.make} Parts`, href: `/${toSlug(product.make)}` })
-    if (product.model) crumbs.push({ name: `${product.model} Parts`, href: `/${toSlug(product.make)}/${toSlug(product.model)}` })
+    if (product.model) {
+      crumbs.push({ name: `${product.model} Parts`, href: `/${toSlug(product.make)}/${toSlug(product.model)}` })
+      // Its car + part-type page (2026-11-29) — /suzuki/wagon-r/front-bumper
+      const part = partPageOf(product.name, product.category)
+      if (part) crumbs.push({ name: `${product.model} ${part.label}`, href: `/${toSlug(product.make)}/${toSlug(product.model)}/${part.slug}` })
+    }
   }
   const breadcrumbJsonLd = {
     '@context': 'https://schema.org',
@@ -308,6 +317,12 @@ export default async function ProductPage({ params }: Props) {
           </dl>
           {/* Written description (2026-10-25): facts on record + honest advice
               for the part type — src/lib/productDescription.ts */}
+          {(product.vendor as any)?.slug && (
+            <p className="text-sm text-slate-600 mb-5">
+              Sold by <a href={`/shop/${(product.vendor as any).slug}`} className="font-bold text-orange-600 hover:text-orange-700">{vendorName}</a>
+              {vendorLocation ? `, ${vendorLocation}` : ''} — see the shop&apos;s address, phone and everything else in stock.
+            </p>
+          )}
           <h3 className="text-base font-black text-slate-900 mb-2">About this part</h3>
           <div className="space-y-2.5 text-sm text-slate-700 leading-relaxed">
             {copy.paragraphs.map((t, i) => <p key={i}>{t}</p>)}

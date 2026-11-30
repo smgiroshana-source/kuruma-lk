@@ -107,7 +107,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     }
   }
 
-  const title = `${displayName} Parts Sri Lanka`
+  const title = `${displayName} Spare Parts Sri Lanka — Prices & Stock` // 2026-11-29: the searched words
   const description =
     `Shop ${count} ${displayName} spare parts & accessories in Sri Lanka. ` +
     `New-genuine, reconditioned & aftermarket parts from trusted dealers. ` +
