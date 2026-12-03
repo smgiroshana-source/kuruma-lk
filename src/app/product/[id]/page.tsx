@@ -1,4 +1,5 @@
 import { storefrontImages } from '@/lib/damage'
+import { publicShop, withPublicShops } from '@/lib/shopName'
 import type { Metadata } from 'next'
 import { safeJsonLd } from '@/lib/security'
 import { notFound, redirect } from 'next/navigation'
@@ -41,7 +42,10 @@ async function findProduct(admin: ReturnType<typeof createAdminClient>, idOrSlug
 // Everything the page shows, read ONCE per render: metadata, JSON-LD and the
 // page itself used to run three separate queries for the same row.
 const PUBLIC_SELECT = 'id, vendor_id, sku, name, description, category, make, model, model_code, year, condition, side, color, oem_code, price, show_price, quantity, slug, product_type, tyre_width, tyre_profile, tyre_rim, origin_country, created_at, vendor:vendors(id, name, slug, location, phone, whatsapp), images:product_images(id, url, sort_order, is_damage, damage_resolved_at)'
-const loadProduct = cache((idOrSlug: string) => findProduct(createAdminClient(), idOrSlug, PUBLIC_SELECT))
+const loadProduct = cache(async (idOrSlug: string) => {
+  const r = await findProduct(createAdminClient(), idOrSlug, PUBLIC_SELECT)
+  return r.data ? { ...r, data: withPublicShops([r.data])[0] } : r
+})
 
 // Dynamic SEO metadata for each product
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -148,6 +152,10 @@ async function getProductJsonLd(idOrSlug: string) {
 
     const images = storefrontImages(product.images as any[]).all
     const imageUrls = images.map((img: any) => img.url)
+    // No photo, no Product markup (2026-12-03): Google's merchant listings
+    // report "Missing field image" as a critical error on every such page.
+    // The page itself is unchanged; it just isn't offered as a product result.
+    if (!imageUrls.length) return null
     const vendorName = (product.vendor as any)?.name || 'kuruma.lk'
     const productSlug = (product as any).slug || idOrSlug
     const productUrl = `${SITE_URL}/product/${productSlug}`
@@ -164,8 +172,11 @@ async function getProductJsonLd(idOrSlug: string) {
       '@type': 'Product',
       name: product.name,
       description: (() => { const c = describeProduct(product as any, product.vendor as any); return [c.summary, ...c.paragraphs.slice(1, 2)].join(' ') })(),
-      image: imageUrls.length > 0 ? imageUrls : undefined,
+      image: imageUrls,
       sku: product.sku,
+      // The maker's part number when the listing has one — Google's "global
+      // identifier" (used parts have no GTIN; never invent one)
+      ...(product.oem_code ? { mpn: String(product.oem_code).trim() } : {}),
       brand: product.make ? { '@type': 'Brand', name: product.make } : undefined,
       category: product.category,
       itemCondition: conditionMap[product.condition] || 'https://schema.org/UsedCondition',

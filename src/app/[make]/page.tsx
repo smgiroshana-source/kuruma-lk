@@ -1,4 +1,5 @@
 import { storefrontImages } from '@/lib/damage'
+import { publicShop, withPublicShops } from '@/lib/shopName'
 import type { Metadata } from 'next'
 import { safeJsonLd } from '@/lib/security'
 import { notFound } from 'next/navigation'
@@ -60,7 +61,7 @@ export async function generateStaticParams() {
 // the metadata needs to know whether this is a car make or a tyre brand.
 const loadMake = cache(async (makeSlug: string) => {
   const admin = createAdminClient()
-  return fetchAllRows((from, to) => (admin.from('products') as any)
+  return withPublicShops(await fetchAllRows((from, to) => (admin.from('products') as any)
     .select(
       'id, name, sku, category, make, model, year, condition, price, show_price, quantity, slug, created_at, ' +
       'product_type, tyre_width, tyre_profile, tyre_rim, origin_country, ' +
@@ -71,7 +72,7 @@ const loadMake = cache(async (makeSlug: string) => {
     .gt('quantity', 0)
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })
-    .range(from, to))
+    .range(from, to)))
 })
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {

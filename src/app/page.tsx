@@ -1,4 +1,5 @@
 import { storefrontImages } from '@/lib/damage'
+import { publicShop, withPublicShops } from '@/lib/shopName'
 import { createAdminClient } from '@/lib/supabase/admin'
 import HomePage from './HomeClient'
 
@@ -31,7 +32,7 @@ async function getStoreData() {
       .select('keywords'),
   ])
 
-  const products = (productsRes.data || []).map((p: any) => ({
+  const products = withPublicShops(productsRes.data || []).map((p: any) => ({
     ...p,
     // Cover = the product's own photo, never a damage photo; damage_photos
     // drives the card's "Damage photos" tag (2026-10-01)
@@ -42,7 +43,7 @@ async function getStoreData() {
   return {
     products,
     // The shop-card columns only (the storefront never reads user_id/status)
-    vendors: (vendorsRes.data || []) as any[],
+    vendors: (vendorsRes.data || []).map(publicShop) as any[],
     synonyms: (synonymsRes.data || []).map((s: any) => s.keywords),
   }
 }

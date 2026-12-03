@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { publicShop, withPublicShops } from '@/lib/shopName'
 import { notFound } from 'next/navigation'
 import { cache } from 'react'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -24,7 +25,7 @@ const slugToQuery = (slug: string) => slug.replace(/-/g, ' ')
 // One read per render (metadata + page): the model's in-stock parts, then the group
 const load = cache(async (makeSlug: string, modelSlug: string, partSlug: string) => {
   const admin = createAdminClient()
-  const rows: any[] = await fetchAllRows((from, to) => (admin.from('products') as any)
+  const rows: any[] = withPublicShops(await fetchAllRows((from, to) => (admin.from('products') as any)
     .select(
       'id, name, sku, category, make, model, model_code, side, year, condition, price, show_price, quantity, slug, created_at, ' +
       'product_type, tyre_width, tyre_profile, tyre_rim, origin_country, ' +
@@ -36,7 +37,7 @@ const load = cache(async (makeSlug: string, modelSlug: string, partSlug: string)
     .gt('quantity', 0)
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })
-    .range(from, to))
+    .range(from, to)))
   const groups = groupByPart(rows)
   const group = groups.find(g => g.seo.slug === partSlug) || null
   return { group, siblings: groups.filter(g => g.seo.slug !== partSlug && g.items.length >= PART_PAGE_MIN) }

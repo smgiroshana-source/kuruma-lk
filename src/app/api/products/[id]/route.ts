@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { publicShop, withPublicShops } from '@/lib/shopName'
 import { storefrontImages } from '@/lib/damage'
 import { pgSafe } from '@/lib/security'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -18,7 +19,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     .eq('is_active', true)
   q = isUUID(id) ? q.eq('id', id) : q.eq('slug', id)
 
-  const { data: product, error } = await q.single()
+  const { data: found, error } = await q.single()
+  const product: any = found ? withPublicShops([found as any])[0] : found
 
   if (error || !product) {
     return NextResponse.json({ error: 'Product not found' }, { status: 404 })

@@ -8,6 +8,7 @@ import CardImg from '@/components/CardImg'
 import { safeJsonLd } from '@/lib/security'
 import { SITE_URL } from '@/lib/siteUrl'
 import { hubSlug } from '@/lib/partPages'
+import { publicShop, shopLegalName } from '@/lib/shopName'
 
 // Shop pages — /shop/wheel-mart, /shop/sakura-auto-parts (2026-11-29).
 // Search Console: "wheel mart thalawathugoda" (pos 8) and "mac force
@@ -19,10 +20,9 @@ export async function generateStaticParams() { return [] }
 
 type Props = { params: Promise<{ slug: string }> }
 
-// The name people search when it differs from the registered one
-const KNOWN_AS: Record<string, { brand: string; also?: string; what?: string }> = {
-  'wheel-mart': { brand: 'Wheel Mart', also: 'MacForce Auto Engineering (Pvt) Ltd', what: 'Tyres & Spare Parts' },
-}
+// What a shop sells, when its stock mix would say otherwise (the trading name
+// itself comes from src/lib/shopName.ts, shared with the whole storefront)
+const SELLS: Record<string, string> = { 'wheel-mart': 'Tyres & Spare Parts' }
 
 const load = cache(async (slug: string) => {
   const admin = createAdminClient()
@@ -36,12 +36,12 @@ const load = cache(async (slug: string) => {
     .eq('vendor_id', vendor.id).eq('is_active', true).gt('quantity', 0)
     .order('created_at', { ascending: false }).order('id', { ascending: false })
     .range(from, to))
-  const known = KNOWN_AS[vendor.slug]
-  const brand = known?.brand || titleCase(vendor.name)
-  const also = known?.also
+  const pub = publicShop(vendor)
+  const brand = pub.name !== vendor.name ? pub.name : titleCase(vendor.name)
+  const also = shopLegalName(vendor)
   // "Depanama,Pannipitiya" → "Depanama, Pannipitiya"
   const tidy = (s: string | null) => (s || '').replace(/\s*,\s*/g, ', ').trim()
-  return { vendor: { ...vendor, location: tidy(vendor.location), address: tidy(vendor.address) }, products, brand, also, what: known?.what }
+  return { vendor: { ...vendor, location: tidy(vendor.location), address: tidy(vendor.address) }, products, brand, also, what: SELLS[vendor.slug] }
 })
 
 const titleCase = (s: string) => s.toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase()).replace(/\(Pvt\)/i, '(Pvt)')

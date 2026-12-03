@@ -1,4 +1,5 @@
 import { storefrontImages } from '@/lib/damage'
+import { publicShop, withPublicShops } from '@/lib/shopName'
 import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 
@@ -29,7 +30,7 @@ export async function GET() {
   ])
 
   // Strip to only primary image per product to reduce payload size
-  const products = (productsRes.data || []).map(p => ({
+  const products = withPublicShops(productsRes.data || []).map(p => ({
     ...p,
     // Cover = the product's own photo, never a damage photo; damage_photos
     // drives the card's "Damage photos" tag (2026-10-01)
@@ -39,7 +40,7 @@ export async function GET() {
 
   const response = NextResponse.json({
     products,
-    vendors: vendorsRes.data || [],
+    vendors: (vendorsRes.data || []).map(publicShop),
     synonyms: (synonymsRes.data || []).map(s => s.keywords),
   })
 
