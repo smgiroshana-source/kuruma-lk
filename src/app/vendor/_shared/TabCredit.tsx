@@ -30,6 +30,9 @@ export interface CommonTabProps {
 // mode (optional): 'credit' = Receivables view (who owes; no registration),
 // 'registry' = Customers view (register/edit/search everyone; all customers).
 // Omitted (Sakura) = the original combined screen with the Show All checkbox.
+// Sakura's customer "Macforce Auto Engineering" — the workshop's credit account
+const SAKURA_WORKSHOP_CUSTOMER_ID = '3113fd50-6495-4bdc-97b3-c3d224a2503c'
+
 export default function TabCredit({ vendor, vendorSettings, showToast, onDataChanged, mode }: CommonTabProps & { mode?: 'credit' | 'registry' }) {
   const registry = mode === 'registry'
   // TIN and VAT status only mean anything where tax invoices are issued.
@@ -59,6 +62,16 @@ export default function TabCredit({ vendor, vendorSettings, showToast, onDataCha
   const [recentPaymentsOpen, setRecentPaymentsOpen] = useState(false)
 
   useEffect(() => { fetchCreditCustomers() }, [showAllCustomers])
+
+  // Sakura's credit to the MacForce workshop is not chased like a customer's
+  // (owner, 2026-12-04): its card sits apart and its balance stays out of
+  // Total Outstanding / Total Advances. Matched by the customer's id — NOT by
+  // name: "Wheel Mart. Thalawathugoda", "Mr. Roshan, Macforce" and
+  // "WHEEL MART (sold on)" are other rows and stay in the list. WHEEL MART unaffected.
+  const workshopCustomer = !isLkTax && !registry
+    ? creditCustomers.find((c: any) => c.id === SAKURA_WORKSHOP_CUSTOMER_ID) || null
+    : null
+  const listedCustomers = workshopCustomer ? creditCustomers.filter((c: any) => c.id !== workshopCustomer.id) : creditCustomers
 
   async function fetchCreditCustomers() {
     setCreditLoading(true)
@@ -528,8 +541,8 @@ ${advanceBalance > 0 ? `
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Customer list */}
           <div className="space-y-2">
-            <h3 className="font-bold text-slate-800 text-sm mb-2">{showAllCustomers ? 'All Customers' : 'Customers with Credit'} ({creditCustomers.length})</h3>
-            {(() => { const filtered = creditCustomers.filter((c: any) => { if (!customerSearch) return true; const s = customerSearch.toLowerCase(); return c.name?.toLowerCase().includes(s) || c.phone?.toLowerCase().includes(s) || c.email?.toLowerCase().includes(s) }); return filtered.length === 0 })() ? <div className="bg-white rounded-xl border border-slate-200 p-6 text-center"><p className="text-2xl opacity-30">✅</p><p className="text-slate-400 text-sm font-semibold mt-2">No outstanding credit or advances</p></div> : creditCustomers.filter((c: any) => { if (!customerSearch) return true; const s = customerSearch.toLowerCase(); return c.name?.toLowerCase().includes(s) || c.phone?.toLowerCase().includes(s) || c.email?.toLowerCase().includes(s) }).map((c: any) => (
+            <h3 className="font-bold text-slate-800 text-sm mb-2">{showAllCustomers ? 'All Customers' : 'Customers with Credit'} ({listedCustomers.length})</h3>
+            {(() => { const filtered = listedCustomers.filter((c: any) => { if (!customerSearch) return true; const s = customerSearch.toLowerCase(); return c.name?.toLowerCase().includes(s) || c.phone?.toLowerCase().includes(s) || c.email?.toLowerCase().includes(s) }); return filtered.length === 0 })() ? <div className="bg-white rounded-xl border border-slate-200 p-6 text-center"><p className="text-2xl opacity-30">✅</p><p className="text-slate-400 text-sm font-semibold mt-2">No outstanding credit or advances</p></div> : listedCustomers.filter((c: any) => { if (!customerSearch) return true; const s = customerSearch.toLowerCase(); return c.name?.toLowerCase().includes(s) || c.phone?.toLowerCase().includes(s) || c.email?.toLowerCase().includes(s) }).map((c: any) => (
               <button key={c.id} onClick={() => loadOutstanding(c)} className={'w-full text-left bg-white rounded-xl border px-4 py-3 hover:shadow-md transition ' + (selectedCreditCustomer?.id === c.id ? 'border-orange-500 bg-orange-50' : 'border-slate-200')}>
                 <div className="flex items-center justify-between">
                   <div>
@@ -558,8 +571,23 @@ ${advanceBalance > 0 ? `
               </button>
             ))}
             <div className="mt-2 space-y-2">
-              <div className="bg-red-800 rounded-xl p-3 text-white"><div className="flex justify-between"><span className="text-sm">Total Outstanding</span><span className="font-black">Rs.{creditCustomers.reduce((s: number, c: any) => s + (c.credit?.balance || 0), 0).toLocaleString()}</span></div></div>
-              <div className="bg-emerald-800 rounded-xl p-3 text-white"><div className="flex justify-between"><span className="text-sm">Total Advances</span><span className="font-black">Rs.{creditCustomers.reduce((s: number, c: any) => s + (c.advance || 0), 0).toLocaleString()}</span></div></div>
+              <div className="bg-red-800 rounded-xl p-3 text-white"><div className="flex justify-between"><span className="text-sm">Total Outstanding{workshopCustomer ? ' (excl. MacForce)' : ''}</span><span className="font-black">Rs.{listedCustomers.reduce((s: number, c: any) => s + (c.credit?.balance || 0), 0).toLocaleString()}</span></div></div>
+              <div className="bg-emerald-800 rounded-xl p-3 text-white"><div className="flex justify-between"><span className="text-sm">Total Advances{workshopCustomer ? ' (excl. MacForce)' : ''}</span><span className="font-black">Rs.{listedCustomers.reduce((s: number, c: any) => s + (c.advance || 0), 0).toLocaleString()}</span></div></div>
+              {/* Sakura: the workshop's account, kept apart (owner, 2026-12-04) */}
+              {workshopCustomer && (
+                <button onClick={() => loadOutstanding(workshopCustomer)} className={'w-full text-left rounded-xl border-2 px-3 py-2.5 transition hover:shadow-md ' + (selectedCreditCustomer?.id === workshopCustomer.id ? 'border-orange-500 bg-orange-50' : 'border-slate-300 bg-slate-50')}>
+                  <div className="flex justify-between items-center">
+                    <div>
+                      <p className="text-sm font-bold text-slate-700">MacForce credit</p>
+                      <p className="text-[10px] text-slate-400">{workshopCustomer.name} · not in the total · {workshopCustomer.credit?.salesCount || 0} invoices</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="font-black text-slate-800">Rs.{(workshopCustomer.credit?.balance || 0).toLocaleString()}</p>
+                      {workshopCustomer.advance > 0 && <p className="text-[10px] font-bold text-emerald-600">Advance Rs.{workshopCustomer.advance.toLocaleString()}</p>}
+                    </div>
+                  </div>
+                </button>
+              )}
             </div>
           </div>
 
