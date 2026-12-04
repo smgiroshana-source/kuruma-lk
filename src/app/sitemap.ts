@@ -3,10 +3,24 @@ import { fetchAllRows } from '@/lib/fetchAll'
 import type { MetadataRoute } from 'next'
 import { SITE_URL } from '@/lib/siteUrl'
 import { partPageOf, PART_PAGE_MIN } from '@/lib/partPages'
+import { storefrontImages } from '@/lib/damage'
 
 
 // Rebuilt once a day so new stock joins (it was built only at deploy time)
 export const revalidate = 86400
+
+// The last time EVERY storefront page changed in substance, whatever its
+// product row says (2026-12-04). Until 29 Nov 2026 a product page reached
+// Googlebot empty: it fetched its part from /api/products/…, which robots.txt
+// blocks, so Google saw "Product not found" — 1,706 pages "Soft 404", 939 of
+// a 1,000 sample in stock. Since then the part is in the HTML, but lastmod
+// still said March, so Google had no reason to come back. Move this date only
+// when every page's content really changes (never to "now": a lastmod that is
+// always today teaches Google to ignore it).
+const PAGES_REBUILT = new Date('2026-11-29T12:00:00Z')
+
+// Next.js writes <image:loc> without escaping
+const xmlUrl = (u: string) => u.replace(/&/g, '&amp;').replace(/</g, '%3C').replace(/>/g, '%3E')
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const admin = createAdminClient()
@@ -15,13 +29,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // stopped at 5,000 while 6,170 were live, and the hub counts below came
   // from one unpaginated read. One read feeds the products AND the hubs.
   const rows: any[] = await fetchAllRows((from, to) => (admin.from('products') as any)
-    .select('id, slug, name, category, vendor_id, updated_at, created_at, make, model, tyre_width, tyre_profile, tyre_rim')
+    .select('id, slug, name, category, vendor_id, updated_at, created_at, make, model, tyre_width, tyre_profile, tyre_rim, ' +
+      'images:product_images(url, sort_order, is_damage, damage_resolved_at)')
     .eq('is_active', true)
     .gt('quantity', 0)
     .order('created_at', { ascending: false })
     .order('id')
     .range(from, to))
-  const changed = (r: any) => new Date(r.updated_at || r.created_at)
+  const changed = (r: any) => {
+    const d = new Date(r.updated_at || r.created_at)
+    return d > PAGES_REBUILT ? d : PAGES_REBUILT
+  }
   const newest = rows.length ? new Date(Math.max(...rows.map(r => changed(r).getTime()))) : new Date()
 
   // Home only. /login and /register were listed here while robots.txt
@@ -40,6 +58,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     lastModified: changed(p),
     changeFrequency: 'weekly' as const,
     priority: 0.8,
+    // Google Images: the part's own photos (up to 3), never a damage photo
+    images: storefrontImages(p.images).ordinary.slice(0, 3).map((i: any) => xmlUrl(i.url)),
   }))
 
   // Make hub pages — /toyota, /honda, /nissan, etc. — from the same full read
