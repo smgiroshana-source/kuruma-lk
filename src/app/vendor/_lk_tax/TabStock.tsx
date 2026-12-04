@@ -2,7 +2,7 @@
 import React from 'react'
 import { colomboToday } from '@/lib/dates'
 import { printedFigureWarnings, bookVatRate } from '@/lib/money2'
-import { supplierInvoiceNoIssue, expectedSerialPrefix } from '@/lib/gazetteSerial'
+import { supplierInvoiceNoCheck, expectedSerialPrefix } from '@/lib/gazetteSerial'
 import SupplierForm from './SupplierForm'
 import { useState, useEffect, useRef, useMemo } from 'react'
 import StockTransfer from '../_shared/StockTransfer'
@@ -204,6 +204,21 @@ export default function TabStockLkTax({ vendor, products, vendorSettings, showTo
   const [grnSupplierEditId, setGrnSupplierEditId] = useState<string | null>(null)
   // Filling in Schedule 02 details on an already-posted GRN
   const [fixInvoiceGrn, setFixInvoiceGrn] = useState<any>(null)
+  // The supplier's earlier invoice numbers (2026-12-04): if they are in the
+  // gazette format, the paper is too — a dash slip can't be ticked through
+  // "the paper prints it this way" (GRN-V-00024 / 00025). Owner may still.
+  const [grnSupplierPrior, setGrnSupplierPrior] = useState<string[]>([])
+  const [fixSupplierPrior, setFixSupplierPrior] = useState<string[]>([])
+  const fetchSupplierPrior = async (supplierId: string | null | undefined, exclude: string | null, set: (v: string[]) => void) => {
+    set([])
+    if (!supplierId) return
+    try {
+      const r = await fetch(`/api/vendor/grns?supplierInvoices=${encodeURIComponent(supplierId)}${exclude ? `&exclude=${encodeURIComponent(exclude)}` : ''}`)
+      if (r.ok) set((await r.json()).numbers || [])
+    } catch {}
+  }
+  useEffect(() => { fetchSupplierPrior(grnForm.supplierId, null, setGrnSupplierPrior) }, [grnForm.supplierId])
+  useEffect(() => { fetchSupplierPrior(fixInvoiceGrn?.supplier_id, fixInvoiceGrn?.id || null, setFixSupplierPrior) }, [fixInvoiceGrn?.id])
   const [fixInvoiceForm, setFixInvoiceForm] = useState({ supplierInvoiceNo: '', supplierInvoiceDate: '', supplierTin: '', taxInvoiceConfirmed: false, docNet: '', docVat: '', invoiceNoAsPrinted: false })
   const [fixInvoiceSaving, setFixInvoiceSaving] = useState(false)
   // Supplier management
@@ -253,22 +268,27 @@ export default function TabStockLkTax({ vendor, products, vendorSettings, showTo
   // The supplier's tax invoice number in the gazette format (src/lib/gazetteSerial.ts) —
   // only for a VAT-registered local supplier with VAT on the lines (the V series),
   // the same condition the server checks.
-  function grnInvoiceNoIssue(): string | null {
+  function grnInvoiceNoCheck() {
     const sup: any = suppliers.find((x: any) => x.id === grnForm.supplierId)
     if (!sup?.vat_registered || (sup.country || 'LK') !== 'LK') return null
     if (!grnItems.some(i => (i.vatRate || 0) > 0)) return null
-    return supplierInvoiceNoIssue(grnForm.supplierInvoiceNo, grnForm.supplierInvoiceDate)
+    const c = supplierInvoiceNoCheck(grnForm.supplierInvoiceNo, grnForm.supplierInvoiceDate, grnSupplierPrior, sup.name)
+    return { ...c, tickOk: c.tickAllowed || staffRole === 'owner', supplierName: sup.name as string }
   }
+  function grnInvoiceNoIssue(): string | null { return grnInvoiceNoCheck()?.issue || null }
 
   async function createGrn(postNow = false) {
     if (grnItems.length === 0) { showToast('Add at least one item'); return }
     if (!grnForm.supplierId && !grnForm.supplierName.trim()) { showToast('⚠️ Pick the supplier first — the GRN records who the goods came from'); return }
     // Checked before any new product is created, so a refusal leaves nothing behind
-    if (grnInvoiceNoIssue() && !grnForm.invoiceNoAsPrinted) {
-      setGrnPaperOpen(true)
-      showToast('⚠️ Check the supplier invoice number — copy it exactly as printed, or tick that the paper prints it this way')
-      return
-    }
+    { const c = grnInvoiceNoCheck()
+      if (c?.issue && (!grnForm.invoiceNoAsPrinted || !c.tickOk)) {
+        setGrnPaperOpen(true)
+        showToast(c.tickOk
+          ? '⚠️ Check the supplier invoice number — copy it exactly as printed, or tick that the paper prints it this way'
+          : '⚠️ Check the supplier invoice number against the paper — this supplier prints the tax invoice format')
+        return
+      } }
     setGrnLoading(true)
     try {
       // Auto-create any new products from CSV rows before saving GRN
@@ -349,17 +369,22 @@ export default function TabStockLkTax({ vendor, products, vendorSettings, showTo
   // no cost layer moves, which is why this is allowed after posting when a
   // normal edit isn't.
   // Same rule as the GRN form, for a V-series GRN with VAT (the server checks too)
-  function fixInvoiceNoIssue(): string | null {
+  function fixInvoiceNoCheck() {
     if (!fixInvoiceGrn || !(Number(fixInvoiceGrn.input_vat) > 0) || !String(fixInvoiceGrn.grn_number || '').startsWith('GRN-V-')) return null
-    return supplierInvoiceNoIssue(fixInvoiceForm.supplierInvoiceNo, fixInvoiceForm.supplierInvoiceDate)
+    const c = supplierInvoiceNoCheck(fixInvoiceForm.supplierInvoiceNo, fixInvoiceForm.supplierInvoiceDate, fixSupplierPrior, fixInvoiceGrn.supplier_name)
+    return { ...c, tickOk: c.tickAllowed || staffRole === 'owner' }
   }
+  function fixInvoiceNoIssue(): string | null { return fixInvoiceNoCheck()?.issue || null }
 
   async function saveInvoiceInfo() {
     if (!fixInvoiceGrn) return
-    if (fixInvoiceNoIssue() && !fixInvoiceForm.invoiceNoAsPrinted) {
-      showToast('⚠️ Check the invoice number — copy it exactly as printed, or tick that the paper prints it this way')
-      return
-    }
+    { const c = fixInvoiceNoCheck()
+      if (c?.issue && (!fixInvoiceForm.invoiceNoAsPrinted || !c.tickOk)) {
+        showToast(c.tickOk
+          ? '⚠️ Check the invoice number — copy it exactly as printed, or tick that the paper prints it this way'
+          : '⚠️ Check the invoice number against the paper — this supplier prints the tax invoice format')
+        return
+      } }
     setFixInvoiceSaving(true)
     try {
       const r = await fetch('/api/vendor/grns', {
@@ -1019,7 +1044,8 @@ export default function TabStockLkTax({ vendor, products, vendorSettings, showTo
           !String(grnSupplier?.tin || '').trim() && 'supplier TIN',
           !grnForm.taxInvoiceConfirmed        && 'confirmation',
         ].filter(Boolean) as string[]) : []
-        const grnNoIssue = grnInvoiceNoIssue()
+        const grnNoCheck = grnInvoiceNoCheck()
+        const grnNoIssue = grnNoCheck?.issue || null
 
         return (
           <div className="space-y-4">
@@ -1097,14 +1123,22 @@ export default function TabStockLkTax({ vendor, products, vendorSettings, showTo
                       className={`w-full px-3 py-2 rounded-lg border-2 text-sm font-mono outline-none focus:border-orange-400 ${grnVatGaps.includes('invoice number') ? 'border-red-300 bg-red-50' : grnNoIssue && !grnForm.invoiceNoAsPrinted ? 'border-red-400' : 'border-slate-200'}`} />
                     {grnNoIssue ? (
                       <div className="mt-1 space-y-1">
-                        <p className={`text-[10px] font-bold ${grnForm.invoiceNoAsPrinted ? 'text-slate-400' : 'text-red-700'}`}>⚠ {grnNoIssue}</p>
-                        <label className="flex items-start gap-1.5 text-[10px] text-slate-600 cursor-pointer">
-                          <input type="checkbox" checked={grnForm.invoiceNoAsPrinted} onChange={e => setGrnForm(f => ({ ...f, invoiceNoAsPrinted: e.target.checked }))} className="w-3.5 h-3.5 mt-px accent-amber-500 shrink-0" />
-                          <span>I checked — the paper really prints it this way</span>
-                        </label>
+                        <p className={`text-[10px] font-bold ${grnForm.invoiceNoAsPrinted && grnNoCheck?.tickOk ? 'text-slate-400' : 'text-red-700'}`}>⚠ {grnNoIssue}</p>
+                        {grnNoCheck?.tickOk ? (
+                          <label className="flex items-start gap-1.5 text-[10px] text-slate-600 cursor-pointer">
+                            <input type="checkbox" checked={grnForm.invoiceNoAsPrinted} onChange={e => setGrnForm(f => ({ ...f, invoiceNoAsPrinted: e.target.checked }))} className="w-3.5 h-3.5 mt-px accent-amber-500 shrink-0" />
+                            <span>I checked — the paper really prints it this way{!grnNoCheck.tickAllowed ? ' (owner)' : ''}</span>
+                          </label>
+                        ) : (
+                          <p className="text-[10px] text-slate-500">Only the owner can accept a different style for this supplier.</p>
+                        )}
                       </div>
                     ) : grnInputVat > 0 && (
                       <p className="text-[10px] text-slate-400 mt-1">Exactly as printed — year, month, code, number, with the _ marks.</p>
+                    )}
+                    {grnInputVat > 0 && grnNoCheck?.codeNote && <p className="text-[10px] font-bold text-amber-700 mt-1">⚠ {grnNoCheck.codeNote}</p>}
+                    {grnInputVat > 0 && grnNoCheck?.lastInFormat && (
+                      <p className="text-[10px] text-slate-500 mt-1">Last from {grnNoCheck.supplierName}: <span className="font-mono font-bold">{grnNoCheck.lastInFormat}</span></p>
                     )}
                   </div>
                   <div>
@@ -2422,7 +2456,8 @@ export default function TabStockLkTax({ vendor, products, vendorSettings, showTo
 
       {/* ── Did you pay for this now? (after posting a GRN) ── */}
       {fixInvoiceGrn && (() => {
-        const fixNoIssue = fixInvoiceNoIssue()
+        const fixNoCheck = fixInvoiceNoCheck()
+        const fixNoIssue = fixNoCheck?.issue || null
         return (
         <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4" onClick={() => setFixInvoiceGrn(null)}>
           <div className="bg-white rounded-2xl w-full max-w-sm p-5" onClick={e => e.stopPropagation()}>
@@ -2441,13 +2476,21 @@ export default function TabStockLkTax({ vendor, products, vendorSettings, showTo
                   className={`w-full px-3 py-2 rounded-lg border-2 text-sm font-mono outline-none focus:border-orange-400 ${fixNoIssue && !fixInvoiceForm.invoiceNoAsPrinted ? 'border-red-400' : 'border-slate-200'}`} />
                 {fixNoIssue ? (
                   <div className="mt-1 space-y-1">
-                    <p className={`text-[10px] font-bold ${fixInvoiceForm.invoiceNoAsPrinted ? 'text-slate-400' : 'text-red-700'}`}>⚠ {fixNoIssue}</p>
-                    <label className="flex items-start gap-1.5 text-[10px] text-slate-600 cursor-pointer">
-                      <input type="checkbox" checked={fixInvoiceForm.invoiceNoAsPrinted} onChange={e => setFixInvoiceForm(f => ({ ...f, invoiceNoAsPrinted: e.target.checked }))} className="w-3.5 h-3.5 mt-px accent-amber-500 shrink-0" />
-                      <span>I checked — the paper really prints it this way</span>
-                    </label>
+                    <p className={`text-[10px] font-bold ${fixInvoiceForm.invoiceNoAsPrinted && fixNoCheck?.tickOk ? 'text-slate-400' : 'text-red-700'}`}>⚠ {fixNoIssue}</p>
+                    {fixNoCheck?.tickOk ? (
+                      <label className="flex items-start gap-1.5 text-[10px] text-slate-600 cursor-pointer">
+                        <input type="checkbox" checked={fixInvoiceForm.invoiceNoAsPrinted} onChange={e => setFixInvoiceForm(f => ({ ...f, invoiceNoAsPrinted: e.target.checked }))} className="w-3.5 h-3.5 mt-px accent-amber-500 shrink-0" />
+                        <span>I checked — the paper really prints it this way{!fixNoCheck.tickAllowed ? ' (owner)' : ''}</span>
+                      </label>
+                    ) : (
+                      <p className="text-[10px] text-slate-500">Only the owner can accept a different style for this supplier.</p>
+                    )}
                   </div>
                 ) : <p className="text-[10px] text-slate-400 mt-1">Exactly as printed — year, month, code, number, with the _ marks.</p>}
+                {fixNoCheck?.codeNote && <p className="text-[10px] font-bold text-amber-700 mt-1">⚠ {fixNoCheck.codeNote}</p>}
+                {fixNoCheck?.lastInFormat && (
+                  <p className="text-[10px] text-slate-500 mt-1">Last from {fixInvoiceGrn.supplier_name}: <span className="font-mono font-bold">{fixNoCheck.lastInFormat}</span></p>
+                )}
               </div>
               <div>
                 <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Invoice Date</label>

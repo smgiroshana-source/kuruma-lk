@@ -40,10 +40,56 @@ export function supplierInvoiceNoIssue(no: string | null | undefined, invoiceDat
   const m = SERIAL.exec(v)
   if (!m) {
     if (SERIAL.test(v.toUpperCase())) return `The month must be in capitals, like ${example}.`
+    // The usual slip (GRN-V-00024 "26NOV_IN29-16990", GRN-V-00025 "26DEC_TX-01158"):
+    // the supplier's old dash style with the new month prefix. Name the place;
+    // never fill in the "right" number — it must come off the paper.
+    if (/-/.test(v) && SERIAL.test(v.replace(/-/g, '_'))) return `There is a "-" where the tax invoice format has "_" (like ${example}). Look at the paper again and copy it exactly.`
     return `Not in the tax invoice format — an invoice dated ${date} reads like ${example} (year, month, the supplier's code and number, joined by _). Copy it exactly as printed.`
   }
   if (prefix && m[1] + m[2] !== prefix) {
     return `Starts ${m[1]}${m[2]} but the invoice is dated ${date} — it should start ${prefix}_. Check the number and the date on the paper.`
   }
   return null
+}
+
+/**
+ * The newest of a supplier's earlier invoice numbers that is already in the
+ * gazette format, or null (2026-12-04). If the supplier's own papers are in
+ * the format, a new one that isn't is a typing slip, not the paper — so the
+ * "the paper prints it this way" tick is not accepted for them (owner aside).
+ * `priorNos` newest first.
+ */
+export function supplierFormatExample(priorNos: (string | null | undefined)[]): string | null {
+  for (const n of priorNos) { const v = String(n || '').trim(); if (SERIAL.test(v)) return v }
+  return null
+}
+
+/** The issuer code of an in-format number ("26NOV_IN29_16938" → "IN29"), else null */
+export function serialCode(no: string | null | undefined): string | null {
+  return SERIAL.exec(String(no || '').trim())?.[3] || null
+}
+
+/**
+ * The format check with the supplier's history (2026-12-04): the issue text,
+ * and whether the "paper prints it this way" tick may still accept it.
+ * Plus a non-blocking note when an in-format number carries a different
+ * supplier code from this supplier's earlier invoices.
+ */
+export function supplierInvoiceNoCheck(no: string | null | undefined, invoiceDate: string | null | undefined, priorNos: (string | null | undefined)[], supplierName?: string | null) {
+  const issue = supplierInvoiceNoIssue(no, invoiceDate)
+  const lastInFormat = supplierFormatExample(priorNos)
+  const who = (supplierName || '').trim() || 'This supplier'
+  if (issue) {
+    return {
+      issue: lastInFormat ? `${issue} ${who}'s earlier invoices are in the format (last: ${lastInFormat}), so the paper is too.` : issue,
+      tickAllowed: !lastInFormat,
+      lastInFormat,
+      codeNote: null as string | null,
+    }
+  }
+  const code = serialCode(no), usual = serialCode(lastInFormat)
+  const codeNote = code && usual && code !== usual
+    ? `${who}'s earlier invoices carry the code ${usual}; this one says ${code}. Check the paper.`
+    : null
+  return { issue: null as string | null, tickAllowed: true, lastInFormat, codeNote }
 }

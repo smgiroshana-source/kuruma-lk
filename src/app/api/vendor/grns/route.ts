@@ -6,7 +6,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { adjustProductQuantity } from '@/lib/stock'
 import { applySupplierAdvance } from '@/lib/supplierAdvance'
 import { round2, printedNetIsTotal, bookVatRate, supplierBillAmount } from '@/lib/money2'
-import { supplierInvoiceNoIssue } from '@/lib/gazetteSerial'
+import { supplierInvoiceNoIssue, supplierInvoiceNoCheck } from '@/lib/gazetteSerial'
 import { refreshProductCost } from '@/lib/fifoCost'
 import { frozenPeriodMessage, colomboMonthOf } from '@/lib/taxRates'
 
@@ -43,12 +43,49 @@ async function getVendor() {
   return null
 }
 
+// A supplier's earlier V-series invoice numbers, newest first (2026-12-04) —
+// what supplierInvoiceNoCheck() compares a new number against.
+async function supplierPriorInvoiceNos(admin: any, vendorId: string, supplierId: string | null | undefined, excludeGrnId?: string | null) {
+  if (!supplierId || !isUUID(supplierId)) return [] as string[]
+  let q = admin.from('grns').select('id, supplier_invoice_no')
+    .eq('vendor_id', vendorId).eq('supplier_id', supplierId).eq('grn_series', 'V')
+    .not('supplier_invoice_no', 'is', null)
+    .order('received_at', { ascending: false }).order('created_at', { ascending: false }).limit(20)
+  if (excludeGrnId && isUUID(excludeGrnId)) q = q.neq('id', excludeGrnId)
+  const { data, error } = await q
+  if (error) throw error
+  return (data || []).map((g: any) => String(g.supplier_invoice_no))
+}
+
+/** The format refusal, or null. The "paper prints it this way" tick is not
+ *  accepted from staff when this supplier's own earlier invoices are in the
+ *  format — GRN-V-00024 / 00025 went in with a dash under that tick. */
+async function invoiceNoRefusal(admin: any, vendor: any, supplierId: string | null | undefined, supplierName: string | null | undefined, no: any, date: any, asPrinted: boolean, excludeGrnId?: string | null) {
+  if (!supplierInvoiceNoIssue(no, date)) return null
+  const prior = await supplierPriorInvoiceNos(admin, vendor.id, supplierId, excludeGrnId)
+  const c = supplierInvoiceNoCheck(no, date, prior, supplierName)
+  if (asPrinted && (c.tickAllowed || vendor.callerRole === 'owner')) return null
+  const error = `Supplier invoice no. "${String(no).trim()}": ${c.issue}` +
+    (asPrinted ? ' Only the owner can accept a different style for this supplier.' : '')
+  return NextResponse.json({ error, code: 'INVOICE_NO_FORMAT' }, { status: 400 })
+}
+
 // ── GET — list GRNs ───────────────────────────────────────────────────────────
 export async function GET(req: NextRequest) {
   const vendor = await getVendor()
   if (!vendor) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const { searchParams } = new URL(req.url)
+
+  // ?supplierInvoices=<supplierId>[&exclude=<grnId>] — that supplier's earlier
+  // invoice numbers for the GRN form's format check (one small read)
+  const supplierInvoices = searchParams.get('supplierInvoices')
+  if (supplierInvoices) {
+    try {
+      const numbers = await supplierPriorInvoiceNos(createAdminClient(), vendor.id, supplierInvoices, searchParams.get('exclude'))
+      return NextResponse.json({ numbers })
+    } catch (e: any) { return NextResponse.json({ error: e?.message || 'Failed' }, { status: 500 }) }
+  }
   const status = searchParams.get('status')   // 'draft' | 'posted' | null = all
   const limit  = parseInt(searchParams.get('limit') || '50')
 
@@ -156,9 +193,9 @@ export async function POST(req: NextRequest) {
     // The supplier's tax invoice number as the gazette prints it (2026-11-17).
     // Staff typed "PLTV-00170" for 26OCT_PLTV_00170, and IRD matches on it.
     // Also before a number is reserved.
-    if (inputVat > 0 && grnSeries === 'V' && body.invoiceNoAsPrinted !== true) {
-      const issue = supplierInvoiceNoIssue(supplierInvoiceNo, supplierInvoiceDate)
-      if (issue) return NextResponse.json({ error: `Supplier invoice no. "${String(supplierInvoiceNo).trim()}": ${issue}`, code: 'INVOICE_NO_FORMAT' }, { status: 400 })
+    if (inputVat > 0 && grnSeries === 'V') {
+      const refusal = await invoiceNoRefusal(admin, vendor, supplierId, supplierName, supplierInvoiceNo, supplierInvoiceDate, body.invoiceNoAsPrinted === true, body.grnId)
+      if (refusal) return refusal
     }
 
     // Reserve the next number in THIS series (atomic; supabase-grn-series.sql)
@@ -496,11 +533,11 @@ export async function POST(req: NextRequest) {
     if (!grnId) return NextResponse.json({ error: 'grnId required' }, { status: 400 })
 
     const { data: grn } = await admin.from('grns')
-      .select('id, grn_number, grn_series, supplier_id, supplier_invoice_no, net_cost, input_vat, total_cost, doc_net, doc_vat, tax_invoice_confirmed, received_at, vat_claim_period').eq('id', grnId).eq('vendor_id', vendor.id).single()
+      .select('id, grn_number, grn_series, supplier_id, supplier_name, supplier_invoice_no, net_cost, input_vat, total_cost, doc_net, doc_vat, tax_invoice_confirmed, received_at, vat_claim_period').eq('id', grnId).eq('vendor_id', vendor.id).single()
     if (!grn) return NextResponse.json({ error: 'GRN not found' }, { status: 404 })
-    if (Number(grn.input_vat) > 0 && grn.grn_series === 'V' && body.invoiceNoAsPrinted !== true) {
-      const issue = supplierInvoiceNoIssue(supplierInvoiceNo, supplierInvoiceDate)
-      if (issue) return NextResponse.json({ error: `Supplier invoice no. "${String(supplierInvoiceNo).trim()}": ${issue}`, code: 'INVOICE_NO_FORMAT' }, { status: 400 })
+    if (Number(grn.input_vat) > 0 && grn.grn_series === 'V') {
+      const refusal = await invoiceNoRefusal(admin, vendor, grn.supplier_id, grn.supplier_name, supplierInvoiceNo, supplierInvoiceDate, body.invoiceNoAsPrinted === true, grn.id)
+      if (refusal) return refusal
     }
     {
       const n = docNet !== undefined ? docNet : grn.doc_net
