@@ -3,6 +3,7 @@ import { safeJsonLd } from '@/lib/security'
 import Link from 'next/link'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { SITE_URL } from '@/lib/siteUrl'
+import { tally, tyreBrandOf } from '@/lib/tyreSizes'
 
 // Tyre hub — lists every size currently in stock, linking to /tyres/[size].
 // Sri Lankan tyre buyers search by size ("195/65R15 price in sri lanka");
@@ -11,13 +12,13 @@ export const revalidate = 86400 // daily backstop; a stock change refreshes the 
 
 
 export const metadata: Metadata = {
-  title: 'Tyres Sri Lanka — All Sizes In Stock',
+  title: 'Tyre Price in Sri Lanka — All Sizes In Stock',
   description:
-    'Browse tyres in stock in Sri Lanka by size — 13" to 22" rims, top brands. ' +
+    'Browse tyres in stock in Sri Lanka by size and brand. ' +
     'Tyre prices follow the market daily, so message the seller on WhatsApp for today\'s best price. kuruma.lk.',
   alternates: { canonical: `${SITE_URL}/tyres` },
   openGraph: {
-    title: 'Tyres Sri Lanka — All Sizes In Stock | kuruma.lk',
+    title: 'Tyre Price in Sri Lanka — All Sizes In Stock | kuruma.lk',
     description: 'Browse in-stock tyres by size. Message the seller for today\'s best market price.',
     url: `${SITE_URL}/tyres`, siteName: 'kuruma.lk', type: 'website', locale: 'en_LK',
   },
@@ -26,7 +27,7 @@ export const metadata: Metadata = {
 export default async function TyresPage() {
   const admin = createAdminClient()
   const { data } = await (admin.from('products') as any)
-    .select('tyre_width, tyre_profile, tyre_rim')
+    .select('tyre_width, tyre_profile, tyre_rim, make, tyre_brand')
     .eq('is_active', true)
     .gt('quantity', 0)
     .not('tyre_width', 'is', null)
@@ -47,6 +48,8 @@ export default async function TyresPage() {
     byRim.get(rim)!.push({ size, slug, count })
   }
   const rims = [...byRim.keys()].sort((a, b) => a - b)
+  // The brands actually in stock — the text named Michelin, which no shop had (2026-12-04)
+  const brands = tally((data || []).map((r: any) => tyreBrandOf(r))).map(([b]) => b)
   for (const r of rims) byRim.get(r)!.sort((a, b) => a.size.localeCompare(b.size))
 
   const jsonLd = {
@@ -100,7 +103,7 @@ export default async function TyresPage() {
           <p className="text-sm text-slate-600 leading-relaxed">
             Find your tyre size on the sidewall of your current tyre — for example <strong>195/65R15</strong> means
             195&nbsp;mm width, 65% profile, 15&quot; rim. Choose your size above to see every tyre in stock from
-            verified Sri Lankan sellers, including brands like Bridgestone, Dunlop, Hankook, Michelin and more.
+            Sri Lankan sellers{brands.length ? <> — brands in stock now: {brands.join(', ')}</> : null}.
             Because tyre prices change with import availability and the exchange rate, sellers quote the current
             market price on request — message them on WhatsApp with the size you need for a quick, no-obligation quote.
           </p>
