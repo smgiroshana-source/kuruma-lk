@@ -4158,6 +4158,13 @@ ${(adjustmentsList || []).length > 0 ? (() => {
                     }
                     return true
                   }).sort((a: any, b: any) => {
+                    // WHEEL MART: newest sale first, by the moment it was made (owner,
+                    // 2026-12-05). The invoice digits put every tax invoice above every
+                    // receipt — "26NOV_PART_00025" reads as 2600025, "PRCP-01907" as 1907.
+                    if (isLkTax) {
+                      const t = (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0)
+                      if (t !== 0) return t
+                    }
                     const numA = parseInt((a.invoice_no || '').replace(/\D/g, '') || '0')
                     const numB = parseInt((b.invoice_no || '').replace(/\D/g, '') || '0')
                     return numB - numA
@@ -4222,7 +4229,7 @@ ${(adjustmentsList || []).length > 0 ? (() => {
                               const saleGpPct = saleCogs > 0 && saleRevenue > 0 ? Math.round(saleGp / saleRevenue * 100) : null
                               return (<Fragment key={sale.id}>
                                 <tr key={sale.id} onClick={() => setExpandedSale(isExpanded ? null : sale.id)} className={'border-t border-slate-100 cursor-pointer hover:bg-slate-50 transition ' + (sale.payment_status === 'voided' ? 'opacity-50' : '') + (hasReturns && sale.payment_status !== 'voided' ? ' bg-red-50/30' : '') + (isExpanded ? ' bg-orange-50/50' : '')}>
-                                  <td className="px-2 sm:px-3 py-2.5 text-xs text-slate-500 whitespace-nowrap">{formatDateShort(sale.created_at)}</td>
+                                  <td className="px-2 sm:px-3 py-2.5 text-xs text-slate-500 whitespace-nowrap">{formatDateShort(sale.created_at)}{isLkTax && sale.created_at && <span className="block text-[10px] text-slate-400">{new Date(sale.created_at).toLocaleTimeString('en-US', { timeZone: 'Asia/Colombo', hour: 'numeric', minute: '2-digit' })}</span>}</td>
                                   <td className="px-2 sm:px-3 py-2.5"><span className="font-mono text-[10px] font-bold bg-slate-100 px-1.5 py-0.5 rounded">{sale.invoice_no}</span>{sale.promoted_from_receipt_no && <span className="block text-[8px] font-bold text-indigo-500 mt-0.5" title={`Re-issued from receipt ${sale.promoted_from_receipt_no}`}>⬆ was {sale.promoted_from_receipt_no}</span>}{hasReturns && <span className="block text-[8px] font-bold text-red-500 mt-0.5">↩ RETURN</span>}</td>
                                   <td className="px-2 sm:px-3 py-2.5 text-xs max-w-[300px] hidden md:table-cell">
                                     {(sale.items || []).map((i: any) => (
