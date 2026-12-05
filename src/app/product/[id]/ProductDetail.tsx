@@ -310,6 +310,30 @@ export default function ProductDetailPage({ initial }: { initial?: { product: an
               </div>
             )}
 
+            {/* Pieces taken off this part / the part this came off (2026-12-05) */}
+            {product.pieces?.removed?.length > 0 && (
+              <div className="mt-4 bg-amber-50 rounded-xl border border-amber-300 p-3.5 sm:p-4">
+                <h3 className="text-sm font-black text-amber-900">⚠ Not included — already taken off this part</h3>
+                <p className="text-xs text-amber-800 mt-0.5 mb-2">The seller removed these pieces. Some photos may have been taken before they came off.</p>
+                <ul className="space-y-1.5">
+                  {product.pieces.removed.map((r: any, i: number) => (
+                    <li key={i} className="text-sm text-slate-800 leading-snug">
+                      {r.href ? <a href={r.href} className="font-semibold text-orange-600 hover:text-orange-700 underline decoration-dotted">{r.name}</a> : <span className="font-semibold">{r.name}</span>}
+                      {r.quantity > 1 ? ` ×${r.quantity}` : ''}
+                      {r.sku ? <span className="text-xs text-slate-400 font-mono"> · {r.sku}</span> : null}
+                      {r.inStock ? <span className="text-xs font-bold text-emerald-700"> · in stock, sold separately</span> : r.sold ? <span className="text-xs text-slate-400"> · sold</span> : null}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {product.pieces?.from && (
+              <div className="mt-4 bg-slate-50 rounded-xl border border-slate-200 p-3.5 sm:p-4 text-sm text-slate-700">
+                Taken off <a href={product.pieces.from.href} className="font-semibold text-orange-600 hover:text-orange-700 underline decoration-dotted">{product.pieces.from.name}</a>
+                <span className="text-xs text-slate-400 font-mono"> · {product.pieces.from.sku}</span>
+              </div>
+            )}
+
             {/* Vendor Card */}
             {vendor && (
               <div className="mt-3 bg-white rounded-xl border border-slate-200 p-3.5 sm:p-4">

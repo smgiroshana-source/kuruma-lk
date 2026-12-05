@@ -41,7 +41,7 @@ async function findProduct(admin: ReturnType<typeof createAdminClient>, idOrSlug
 
 // Everything the page shows, read ONCE per render: metadata, JSON-LD and the
 // page itself used to run three separate queries for the same row.
-const PUBLIC_SELECT = 'id, vendor_id, sku, name, description, category, make, model, model_code, year, condition, side, color, oem_code, price, show_price, quantity, slug, product_type, tyre_width, tyre_profile, tyre_rim, origin_country, created_at, vendor:vendors(id, name, slug, location, phone, whatsapp), images:product_images(id, url, sort_order, is_damage, damage_resolved_at)'
+const PUBLIC_SELECT = 'id, vendor_id, parent_product_id, sku, name, description, category, make, model, model_code, year, condition, side, color, oem_code, price, show_price, quantity, slug, product_type, tyre_width, tyre_profile, tyre_rim, origin_country, created_at, vendor:vendors(id, name, slug, location, phone, whatsapp), images:product_images(id, url, sort_order, is_damage, damage_resolved_at)'
 const loadProduct = cache(async (idOrSlug: string) => {
   const r = await findProduct(createAdminClient(), idOrSlug, PUBLIC_SELECT)
   return r.data ? { ...r, data: withPublicShops([r.data])[0] } : r
@@ -234,7 +234,31 @@ export default async function ProductPage({ params }: Props) {
     .or(`vendor_id.eq.${product.vendor_id},category.eq."${pgSafe(product.category)}"`)
     .gt('quantity', 0)
     .limit(8)
-  const initialProduct = { ...product, images: storefrontImages(product.images as any[]).all }
+  // Pieces taken off this part, or the part this piece came off (2026-12-05):
+  // a bumper still called "Complete" whose lights were sold separately must
+  // say so to the buyer. From "Remove a piece" (product_part_outs).
+  const [{ data: removedRows }, { data: fromRow }] = await Promise.all([
+    admin.from('product_part_outs')
+      .select('quantity, description, created_at, child:products!child_product_id(id, slug, sku, name, is_active, quantity)')
+      .eq('parent_product_id', product.id).order('created_at'),
+    product.parent_product_id
+      ? admin.from('products').select('id, slug, sku, name, is_active').eq('id', product.parent_product_id).maybeSingle()
+      : Promise.resolve({ data: null }),
+  ])
+  const pieces = {
+    removed: ((removedRows as any[]) || []).map(r => ({
+      name: r.child?.name || r.description,
+      sku: r.child?.sku || null,
+      quantity: Number(r.quantity) || 1,
+      href: r.child?.is_active ? `/product/${r.child.slug || r.child.id}` : null,
+      inStock: !!r.child?.is_active && Number(r.child.quantity) > 0,
+      sold: !!r.child?.is_active && Number(r.child.quantity) <= 0,
+    })),
+    from: fromRow && (fromRow as any).is_active
+      ? { name: (fromRow as any).name, sku: (fromRow as any).sku, href: `/product/${(fromRow as any).slug || (fromRow as any).id}` }
+      : null,
+  }
+  const initialProduct = { ...product, images: storefrontImages(product.images as any[]).all, pieces }
 
   const jsonLd = await getProductJsonLd(id)
 

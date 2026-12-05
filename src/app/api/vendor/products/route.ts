@@ -4,6 +4,7 @@
 // FEATURES: 1 (SKU duplicate check), 2 (bulk_create with mode), 3 (bulk_delete)
 // ============================================================
 
+import { revalidateProductPage } from '@/lib/stock'
 import { withThumbs } from '@/lib/image'
 import { NextRequest, NextResponse } from 'next/server'
 import { damageLine, repairedLine } from '@/lib/damage'
@@ -800,6 +801,8 @@ export async function POST(req: NextRequest) {
     }
 
     revalidatePath('/')
+    // Its storefront page lists the pieces taken off it (2026-12-05)
+    await revalidateProductPage(admin, parent.id)
     return NextResponse.json({
       success: true, product: child,
       message: `${child.name} (${sku}) taken off ${parent.sku}`
