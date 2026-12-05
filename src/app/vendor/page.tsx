@@ -45,6 +45,8 @@ import { countRules, type CountAge, type LocationFilter } from '@/lib/countCover
 import TabCredit from './_shared/TabCredit'
 import ProductThumb from '@/components/ProductThumb'
 import { ProductSheet, PartOutPanel } from './_shared/ProductSheet'
+import PieceIdGuard from './_lk_tax/PieceIdGuard'
+import { pieceParentOf } from '@/lib/pieceSku'
 import TabCreditNotes from './_lk_tax/TabCreditNotes'
 import TabClaims from './_lk_tax/TabClaims'
 import WheelMartSidebar from './_lk_tax/WheelMartSidebar'
@@ -582,6 +584,9 @@ export default function VendorDashboard() {
   const [actionLoading, setActionLoading] = useState<string | null>(null)
   const [toast, setToast] = useState('')
   const [editingProduct, setEditingProduct] = useState<any>(null)
+  // WHEEL MART: a Part ID typed as a piece of an existing item → Remove a piece (2026-12-05)
+  const [pieceOverride, setPieceOverride] = useState(false)
+  const [editPartOutSignal, setEditPartOutSignal] = useState(0)
   // Pieces taken off a complete assembly live in _shared/ProductSheet: the
   // phone's product sheet and the desktop edit modal both render that panel.
   const [sheetProduct, setSheetProduct] = useState<any>(null)
@@ -799,6 +804,7 @@ export default function VendorDashboard() {
     } catch { return fullImages }
   }
   async function openEditProduct(p: any) {
+    setEditPartOutSignal(0)
     setEditingProduct({ ...p })
     setEditProductImages(imagesFor(p))
     if (needsFullImages(p)) {
@@ -1228,7 +1234,7 @@ export default function VendorDashboard() {
   }
 
   // Product handlers
-  async function handleAddProduct(e: React.FormEvent) { e.preventDefault(); if (!newProduct.name.trim()) { showToast('Name required'); return }; if (isLkTax && parseInt(newProduct.cost) > 0 && newProduct.cost_vat_rate == null) { showToast('⚠️ Was there VAT on this cost? Choose under the cost'); return }; setAddLoading(true); const partId = newProduct.partId.trim() || generatePartId(); try { const r = await fetch('/api/vendor/products', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'create', data: { ...newProduct, sku: partId } }) }); const j = await r.json(); if (j.success && j.product) { if (productImages.length > 0) { showToast('Uploading images...'); await uploadImagesForProduct(j.product.id, productImages) }; showToast('Product added!'); setNewProduct({ partId:'', name:'', description:'', category:'Other', make:'', model:'', modelCode:'', year:'', condition:'Reconditioned', side:'', color:'', oemCode:'', cost:'', price:'', quantity:'1', show_price:true, loc_store:'', loc_floor:'', loc_sub1:'', loc_sub2:'', product_type:'part', tyre_width:'', tyre_profile:'', tyre_rim:'', origin_country:'', cost_vat_rate: null as number | null }); setProductImages([]); setImagePreviews([]); await fetchData(undefined, true); setTab('products') } else showToast('Error: ' + j.error) } catch { showToast('Network error') } setAddLoading(false) }
+  async function handleAddProduct(e: React.FormEvent) { e.preventDefault(); if (!newProduct.name.trim()) { showToast('Name required'); return }; if (isLkTax && parseInt(newProduct.cost) > 0 && newProduct.cost_vat_rate == null) { showToast('⚠️ Was there VAT on this cost? Choose under the cost'); return }; if (pieceParent && Number(pieceParent.quantity) > 0 && !pieceOverride) { showToast(`🔧 ${newProduct.partId.trim()} looks like a piece of ${pieceParent.sku} — use Remove a piece, or tick that it is not one`); return }; setAddLoading(true); const partId = newProduct.partId.trim() || generatePartId(); try { const r = await fetch('/api/vendor/products', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'create', data: { ...newProduct, sku: partId } }) }); const j = await r.json(); if (j.success && j.product) { if (productImages.length > 0) { showToast('Uploading images...'); await uploadImagesForProduct(j.product.id, productImages) }; showToast('Product added!'); setNewProduct({ partId:'', name:'', description:'', category:'Other', make:'', model:'', modelCode:'', year:'', condition:'Reconditioned', side:'', color:'', oemCode:'', cost:'', price:'', quantity:'1', show_price:true, loc_store:'', loc_floor:'', loc_sub1:'', loc_sub2:'', product_type:'part', tyre_width:'', tyre_profile:'', tyre_rim:'', origin_country:'', cost_vat_rate: null as number | null }); setProductImages([]); setImagePreviews([]); await fetchData(undefined, true); setTab('products') } else showToast('Error: ' + j.error) } catch { showToast('Network error') } setAddLoading(false) }
   function handleImageSelect(e: React.ChangeEvent<HTMLInputElement>) { const files = Array.from(e.target.files || []); setProductImages(p => [...p, ...files]); files.forEach(f => { const r = new FileReader(); r.onload = ev => setImagePreviews(p => [...p, ev.target?.result as string]); r.readAsDataURL(f) }) }
   function removeImage(i: number) { setProductImages(p => p.filter((_, x) => x !== i)); setImagePreviews(p => p.filter((_, x) => x !== i)) }
 
@@ -2637,6 +2643,8 @@ ${(adjustmentsList || []).length > 0 ? (() => {
     setExportLoading(false)
   }
 
+  const pieceParent = useMemo(() => isLkTax ? pieceParentOf(newProduct.partId, (data?.products as any[]) || []) : null, [isLkTax, newProduct.partId, data?.products])
+
   const filteredProducts = useMemo(() => {
     const prods: any[] = (data?.products) || []
     const s = productSearch.toLowerCase()
@@ -2966,7 +2974,7 @@ ${(adjustmentsList || []).length > 0 ? (() => {
                 showToast('Images uploaded!')
               }} className="w-full text-sm text-slate-500 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-orange-50 file:text-orange-600 hover:file:bg-orange-100" />
             </div>
-          <div className="mt-1"><PartOutPanel product={editingProduct} showToast={showToast} uploadImages={uploadImagesForProduct} onCostMoved={moved => setEditingProduct((cur: any) => cur ? { ...cur, cost: Math.max(0, (Number(cur.cost) || 0) - moved) } : cur)} onChanged={() => fetchData(false, true)} /></div></div><div className="flex gap-2 mt-5"><button onClick={() => { if (isLkTax && Number(editingProduct.cost) > 0 && editingProduct.cost_vat_rate == null) { showToast('⚠️ Was there VAT on this cost? Choose under the cost'); return }; productAction('update', editingProduct.id, { ...(isLkTax && editingProduct.cost_vat_rate != null ? { cost_vat_rate: editingProduct.cost_vat_rate, cost_includes_vat: !!editingProduct.cost_includes_vat } : {}), sku: editingProduct.sku, name: editingProduct.name, description: editingProduct.description, price: editingProduct.price, ...(isLkTax ? {} : { quantity: editingProduct.quantity }), make: editingProduct.make, model: editingProduct.model, year: editingProduct.year, model_code: editingProduct.model_code, condition: editingProduct.condition, side: editingProduct.side, color: editingProduct.color, oem_code: editingProduct.oem_code, origin_country: editingProduct.origin_country || null, cost: editingProduct.cost, category: editingProduct.category, show_price: editingProduct.show_price, loc_store: editingProduct.loc_store || null, loc_floor: editingProduct.loc_floor || null, loc_sub1: editingProduct.loc_sub1 || null, loc_sub2: editingProduct.loc_sub2 || null, min_stock_level: editingProduct.min_stock_level || 0, cost_is_estimate: Number(editingProduct.cost) > 0 ? (editingProduct.cost_is_estimate || false) : false }) }} disabled={actionLoading === editingProduct.id} className="bg-orange-500 text-white font-bold text-sm px-5 py-2 rounded-lg disabled:opacity-50">Save</button><button onClick={() => setEditingProduct(null)} className="text-slate-500 text-sm px-4 py-2">Cancel</button></div></div></div>)}
+          <div className="mt-1"><PartOutPanel product={editingProduct} openSignal={editPartOutSignal} showToast={showToast} uploadImages={uploadImagesForProduct} onCostMoved={moved => setEditingProduct((cur: any) => cur ? { ...cur, cost: Math.max(0, (Number(cur.cost) || 0) - moved) } : cur)} onChanged={() => fetchData(false, true)} /></div></div><div className="flex gap-2 mt-5"><button onClick={() => { if (isLkTax && Number(editingProduct.cost) > 0 && editingProduct.cost_vat_rate == null) { showToast('⚠️ Was there VAT on this cost? Choose under the cost'); return }; productAction('update', editingProduct.id, { ...(isLkTax && editingProduct.cost_vat_rate != null ? { cost_vat_rate: editingProduct.cost_vat_rate, cost_includes_vat: !!editingProduct.cost_includes_vat } : {}), sku: editingProduct.sku, name: editingProduct.name, description: editingProduct.description, price: editingProduct.price, ...(isLkTax ? {} : { quantity: editingProduct.quantity }), make: editingProduct.make, model: editingProduct.model, year: editingProduct.year, model_code: editingProduct.model_code, condition: editingProduct.condition, side: editingProduct.side, color: editingProduct.color, oem_code: editingProduct.oem_code, origin_country: editingProduct.origin_country || null, cost: editingProduct.cost, category: editingProduct.category, show_price: editingProduct.show_price, loc_store: editingProduct.loc_store || null, loc_floor: editingProduct.loc_floor || null, loc_sub1: editingProduct.loc_sub1 || null, loc_sub2: editingProduct.loc_sub2 || null, min_stock_level: editingProduct.min_stock_level || 0, cost_is_estimate: Number(editingProduct.cost) > 0 ? (editingProduct.cost_is_estimate || false) : false }) }} disabled={actionLoading === editingProduct.id} className="bg-orange-500 text-white font-bold text-sm px-5 py-2 rounded-lg disabled:opacity-50">Save</button><button onClick={() => setEditingProduct(null)} className="text-slate-500 text-sm px-4 py-2">Cancel</button></div></div></div>)}
           {products.length === 0 ? (productsLoading ? <div className="text-center py-16 bg-white rounded-xl border border-slate-200"><div className="w-8 h-8 border-3 border-orange-500 border-t-transparent rounded-full animate-spin mx-auto mb-3"></div><p className="text-slate-400 font-semibold">Loading products...</p></div> : <div className="text-center py-16 bg-white rounded-xl border border-slate-200"><p className="text-4xl mb-3">📦</p><p className="text-slate-500 font-semibold">No products</p></div>) : (<>
 
             {/* ─── GRID VIEW ─── */}
@@ -3279,7 +3287,7 @@ ${(adjustmentsList || []).length > 0 ? (() => {
         {tab === 'add' && (<div className="max-w-2xl">
           <h1 className="text-2xl font-black text-slate-900 mb-6">Add Product</h1>
           <form onSubmit={handleAddProduct} className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
-            <div className="bg-blue-50 border border-blue-200 rounded-lg p-3"><label className="block text-xs font-bold text-blue-800 mb-1">Part ID</label><input value={newProduct.partId} onChange={e => setNewProduct({...newProduct, partId: e.target.value.toUpperCase()})} className="w-full px-3 py-2.5 rounded-lg border-2 border-blue-200 text-sm outline-none font-mono font-bold bg-white" placeholder="Auto-generated if blank" /></div>
+            <div className="bg-blue-50 border border-blue-200 rounded-lg p-3"><label className="block text-xs font-bold text-blue-800 mb-1">Part ID</label><input value={newProduct.partId} onChange={e => { setNewProduct({...newProduct, partId: e.target.value.toUpperCase()}); setPieceOverride(false) }} className="w-full px-3 py-2.5 rounded-lg border-2 border-blue-200 text-sm outline-none font-mono font-bold bg-white" placeholder="Auto-generated if blank" />{pieceParent && <PieceIdGuard typed={newProduct.partId.trim()} parent={pieceParent} products={(data?.products as any[]) || []} override={pieceOverride} onOverride={setPieceOverride} onOpenParent={() => { setTab('products'); openEditProduct(pieceParent); setEditPartOutSignal(n => n + 1) }} />}</div>
             <div><label className="block text-xs font-semibold text-slate-600 mb-1">Name *</label><input required value={newProduct.name} onChange={e => setNewProduct({...newProduct, name: e.target.value})} className="w-full px-3 py-2.5 rounded-lg border-2 border-slate-200 text-sm outline-none focus:border-orange-400" /></div>
             <div><label className="block text-xs font-semibold text-slate-600 mb-1">Description</label><textarea value={newProduct.description} onChange={e => setNewProduct({...newProduct, description: e.target.value})} rows={2} className="w-full px-3 py-2.5 rounded-lg border-2 border-slate-200 text-sm outline-none resize-none" /></div>
             <div className="grid grid-cols-2 gap-3">
