@@ -7,6 +7,7 @@ import { fetchAllRows } from '@/lib/fetchAll'
 import { storefrontImages } from '@/lib/damage'
 import { safeJsonLd } from '@/lib/security'
 import { SITE_URL } from '@/lib/siteUrl'
+import { slugIlike, hubDisplay } from '@/lib/hubSlug'
 import { groupByPart, partHeading, PART_PAGE_MIN } from '@/lib/partPages'
 import MakePageClient from '../../MakePageClient'
 
@@ -20,7 +21,7 @@ export async function generateStaticParams() { return [] }
 type Props = { params: Promise<{ make: string; model: string; part: string }> }
 
 const slugToDisplay = (slug: string) => slug.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
-const slugToQuery = (slug: string) => slug.replace(/-/g, ' ')
+const slugToQuery = slugIlike // "x-trail" must find "X-Trail" (src/lib/hubSlug.ts)
 
 // One read per render (metadata + page): the model's in-stock parts, then the group
 const load = cache(async (makeSlug: string, modelSlug: string, partSlug: string) => {
@@ -47,7 +48,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { make, model, part } = await params
   const { group } = await load(make, model, part)
   if (!group) return { title: 'Parts Not Found', robots: { index: false, follow: false } }
-  const full = `${slugToDisplay(make)} ${slugToDisplay(model)}`
+  const full = `${slugToDisplay(make)} ${hubDisplay(model, group.items[0]?.model)}`
   const n = group.items.length
   const title = `${full} ${partHeading(group.seo)} Price in Sri Lanka`
   const conds = [...new Set(group.items.map(p => p.condition).filter(Boolean))].slice(0, 3).join(', ')
@@ -72,7 +73,7 @@ export default async function PartTypePage({ params }: Props) {
   if (!group) notFound()
 
   const makeName = slugToDisplay(make)
-  const modelName = slugToDisplay(model)
+  const modelName = hubDisplay(model, group.items[0]?.model)
   const full = `${makeName} ${modelName}`
   const label = group.seo.label
   const heading = `${full} ${partHeading(group.seo)}`

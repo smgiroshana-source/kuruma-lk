@@ -1,4 +1,5 @@
 import { storefrontImages } from '@/lib/damage'
+import { slugIlike } from '@/lib/hubSlug'
 import { publicShop, withPublicShops } from '@/lib/shopName'
 import type { Metadata } from 'next'
 import { safeJsonLd } from '@/lib/security'
@@ -32,7 +33,9 @@ function slugToDisplayName(slug: string): string {
  * Most makes are single-word so this is a no-op.
  */
 function slugToMakeQuery(slug: string): string {
-  return slug.replace(/-/g, ' ')
+  // A "-" matches one character: "mercedes-benz" finds "Mercedes-Benz" and
+  // "Mercedes Benz" (2026-12-07, src/lib/hubSlug.ts)
+  return slugIlike(slug)
 }
 
 /** Build all make slug paths at deploy time from the DB */
