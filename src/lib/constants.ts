@@ -31,11 +31,16 @@ export function formatPhoneSL(raw: string): string {
   return digits
 }
 
-export function toWhatsAppNumber(raw: string): string {
-  const local = formatPhoneSL(raw)
+// Every storefront WhatsApp link goes through this (2026-12-07): wa.me needs
+// the international number without the leading 0. WHEEL MART's number was
+// saved as 0760117215, so wa.me/0760117215 on every product page and shop
+// card was an invalid number, not a chat.
+export function toWhatsAppNumber(raw: string | null | undefined): string {
+  const local = formatPhoneSL(String(raw || ''))
   if (!local) return ''
-  // Convert 0777783737 → 94777783737
-  return '94' + local.slice(1)
+  // Convert 0777783737 → 94777783737; anything that isn't a Sri Lankan
+  // number is passed through as digits, never mangled
+  return /^0\d{9}$/.test(local) ? '94' + local.slice(1) : local
 }
 
 export function validatePhoneSL(raw: string): boolean {

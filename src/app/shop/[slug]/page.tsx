@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { toWhatsAppNumber } from '@/lib/constants'
 import { notFound } from 'next/navigation'
 import { cache } from 'react'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -78,7 +79,7 @@ export default async function ShopPage({ params }: Props) {
   const { vendor, products, brand, also, what: known } = d
   const url = `${SITE_URL}/shop/${vendor.slug}`
   const what = known || sells(products)
-  const wa = String(vendor.whatsapp || '').replace(/\D/g, '').replace(/^0/, '94')
+  const wa = toWhatsAppNumber(vendor.whatsapp)
   const telHref = String(vendor.phone || '').replace(/[^\d+]/g, '')
   const mapsQuery = [vendor.address, vendor.location, 'Sri Lanka'].filter(Boolean).join(', ')
 

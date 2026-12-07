@@ -1,5 +1,6 @@
 'use client'
 
+import { toWhatsAppNumber } from '@/lib/constants'
 import { useState, useEffect, useRef, Fragment } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { thumbnail, medium, thumb64, imgFallback } from '@/lib/image'
@@ -72,7 +73,7 @@ export default function ProductDetailPage({ initial }: { initial?: { product: an
       (link ? `🔗 ${link}\n` : '') +
       `\nIs this available? Please confirm price and stock.`
     )
-    return `https://wa.me/${product.vendor.whatsapp}?text=${msg}`
+    return `https://wa.me/${toWhatsAppNumber(product.vendor.whatsapp)}?text=${msg}`
   }
 
   function buildShareUrl() {
