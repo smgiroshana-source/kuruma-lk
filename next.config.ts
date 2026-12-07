@@ -24,11 +24,16 @@ const nextConfig: NextConfig = {
   // but they had been in the sitemap, so the old address must still lead
   // somewhere. Edge redirects: no function call.
   async redirects() {
-    return ['215-45r-17', '205-55r-16', '225-50r-17', '185-65r-15', '175-70r-14'].map(size => ({
-      source: `/product/${size}-toyo-malasia-new`,
-      destination: `/product/${size}-toyo-malaysia-new`,
-      permanent: true,
-    }))
+    return [
+      ...['215-45r-17', '205-55r-16', '225-50r-17', '185-65r-15', '175-70r-14'].map(size => ({
+        source: `/product/${size}-toyo-malasia-new`,
+        destination: `/product/${size}-toyo-malaysia-new`,
+        permanent: true,
+      })),
+      // Tube brand DOLFINE was a misspelling of DOLFIN (owner, 2026-12-07);
+      // the old brand hub was in the sitemap.
+      { source: '/dolfine', destination: '/dolfin', permanent: true },
+    ]
   },
   images: {
     remotePatterns: [
