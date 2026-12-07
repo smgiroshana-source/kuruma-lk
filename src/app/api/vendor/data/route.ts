@@ -350,7 +350,7 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  // Storefront WhatsApp / Call taps for this shop, last 30 days (2026-12-07;
+  // Storefront WhatsApp / Call taps for this shop, last 90 days (2026-12-07;
   // written by /api/analytics/tap). Both shops. Read in this load the
   // dashboard already makes — no extra function call. A failed read (e.g.
   // before supabase-contact-taps.sql) leaves the card hidden, never the page.
@@ -359,12 +359,16 @@ export async function GET(req: NextRequest) {
     const colToday = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Colombo' })
     const dayStart = (d: string) => Date.parse(d + 'T00:00:00+05:30')
     const daysBack = (n: number) => new Date(dayStart(colToday) - n * 86400000).toLocaleDateString('en-CA', { timeZone: 'Asia/Colombo' })
-    const { data: tapRows, error: tapErr } = await admin.from('contact_taps')
-      .select('kind, visitor, created_at, product_id, product:products(name, sku)')
-      .eq('vendor_id', vendor.id).gte('created_at', new Date(dayStart(daysBack(29))).toISOString())
-      .order('created_at', { ascending: false }).limit(5000)
-    if (tapErr) console.error('contact_taps:', tapErr.message)
-    else {
+    // 90 days, paged past PostgREST's 1,000-row cap (owner, 2026-12-07: the
+    // card shows Today / 30 days / 90 days).
+    let tapRows: any[] | null = null
+    try {
+      tapRows = await fetchAllRows((from, to) => (admin.from('contact_taps') as any)
+        .select('id, kind, visitor, created_at, product_id, product:products(name, sku)')
+        .eq('vendor_id', vendor.id).gte('created_at', new Date(dayStart(daysBack(89))).toISOString())
+        .order('id').range(from, to))
+    } catch (e: any) { console.error('contact_taps:', e?.message || e) }
+    if (tapRows) {
       const rows = (tapRows || []).map((r: any) => ({ ...r, day: new Date(r.created_at).toLocaleDateString('en-CA', { timeZone: 'Asia/Colombo' }) }))
       const sum = (from: string) => {
         const rs = rows.filter(r => r.day >= from)
@@ -376,14 +380,15 @@ export async function GET(req: NextRequest) {
         }
       }
       const byProduct = new Map<string, { name: string; sku: string; whatsapp: number; call: number }>()
+      const from30 = daysBack(29)
       for (const r of rows) {
-        if (!r.product_id) continue
+        if (!r.product_id || r.day < from30) continue
         const e = byProduct.get(r.product_id) || { name: r.product?.name || 'A removed part', sku: r.product?.sku || '', whatsapp: 0, call: 0 }
         if (r.kind === 'whatsapp') e.whatsapp++; else e.call++
         byProduct.set(r.product_id, e)
       }
       contactTaps = {
-        today: sum(colToday), week: sum(daysBack(6)), month: sum(daysBack(29)),
+        today: sum(colToday), month: sum(from30), quarter: sum(daysBack(89)),
         days: Array.from({ length: 14 }, (_, i) => { const d = daysBack(13 - i); return { day: d, taps: rows.filter(r => r.day === d).length } }),
         top: [...byProduct.entries()].map(([id, e]) => ({ id, ...e })).sort((a, b) => (b.whatsapp + b.call) - (a.whatsapp + a.call)).slice(0, 5),
       }

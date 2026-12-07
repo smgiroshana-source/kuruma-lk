@@ -2,12 +2,12 @@
 // "Customers who contacted you from kuruma.lk" — storefront WhatsApp / Call
 // taps for this shop (2026-12-07). Data comes with the dashboard load
 // (/api/vendor/data → contactTaps); taps are recorded by ContactTapTracker.
-// Both shops. A tap is someone starting a WhatsApp chat or a call — not a
+// Both shops. Today / 30 / 90 days (owner, 2026-12-07). A tap is someone starting a WhatsApp chat or a call — not a
 // sale; the shop's own records say whether one followed.
 
 type Sum = { whatsapp: number; call: number; people: number }
 export type ContactTaps = {
-  today: Sum; week: Sum; month: Sum
+  today: Sum; month: Sum; quarter: Sum
   days: { day: string; taps: number }[]
   top: { id: string; name: string; sku: string; whatsapp: number; call: number }[]
 }
@@ -24,16 +24,11 @@ export default function ContactTapsCard({ taps }: { taps: ContactTaps | null | u
   )
   return (
     <div className="bg-white rounded-xl border border-slate-200 p-4 mb-4">
-      <div className="flex items-start justify-between gap-3 mb-3">
-        <div>
-          <h3 className="text-sm font-black text-slate-900">📲 Customers who contacted you from kuruma.lk</h3>
-          <p className="text-[11px] text-slate-500 leading-snug">Taps on WhatsApp or Call on your parts and shop page. A tap starts a chat or call — it isn&apos;t a sale.</p>
-        </div>
-      </div>
+      <h3 className="text-sm font-black text-slate-900 mb-3">📲 Customers who contacted you from kuruma.lk</h3>
       <div className="grid grid-cols-3 gap-2">
         {box('Today', taps.today)}
-        {box('Last 7 days', taps.week)}
         {box('Last 30 days', taps.month)}
+        {box('Last 90 days', taps.quarter)}
       </div>
       <div className="mt-3">
         <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wide mb-1">Taps, last 14 days</p>
@@ -57,9 +52,6 @@ export default function ContactTapsCard({ taps }: { taps: ContactTaps | null | u
             ))}
           </ul>
         </div>
-      )}
-      {taps.month.whatsapp + taps.month.call === 0 && (
-        <p className="text-[11px] text-slate-400 mt-3">Nothing yet — counting started on 7 Dec 2026.</p>
       )}
     </div>
   )
