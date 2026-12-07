@@ -2,7 +2,7 @@ import { storefrontImages } from '@/lib/damage'
 import { publicShop, withPublicShops } from '@/lib/shopName'
 import type { Metadata } from 'next'
 import { safeJsonLd } from '@/lib/security'
-import { notFound, redirect } from 'next/navigation'
+import { notFound, permanentRedirect } from 'next/navigation'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { isUUID } from '@/lib/slug'
 import { pgSafe } from '@/lib/security'
@@ -214,7 +214,10 @@ export default async function ProductPage({ params }: Props) {
       .eq('is_active', true)
       .single()
     if (!data) notFound()           // Product deleted or hidden → proper 404 (not soft 404)
-    if (data!.slug) redirect(`/product/${data!.slug}`)
+    // 308, not 307: a slug never changes once set, so Google should move the
+    // old /product/<uuid> record onto it (2026-12-07 — 124 WHEEL MART imports
+    // had no slug and lived at their UUID until then).
+    if (data!.slug) permanentRedirect(`/product/${data!.slug}`)
     // No slug yet — fall through and render with UUID
   }
 
