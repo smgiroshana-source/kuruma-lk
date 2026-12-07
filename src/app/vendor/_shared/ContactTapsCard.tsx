@@ -4,6 +4,10 @@
 // (/api/vendor/data → contactTaps); taps are recorded by ContactTapTracker.
 // Both shops. Today / 30 / 90 days (owner, 2026-12-07). A tap is someone starting a WhatsApp chat or a call — not a
 // sale; the shop's own records say whether one followed.
+// Tapping the card opens the full details page (ContactTapsDetails, owner
+// 2026-12-07), which loads its own data only when opened.
+import { useState } from 'react'
+import ContactTapsDetails from './ContactTapsDetails'
 
 type Sum = { whatsapp: number; call: number; people: number }
 export type ContactTaps = {
@@ -13,6 +17,7 @@ export type ContactTaps = {
 }
 
 export default function ContactTapsCard({ taps }: { taps: ContactTaps | null | undefined }) {
+  const [open, setOpen] = useState(false)
   if (!taps) return null
   const max = Math.max(1, ...taps.days.map(d => d.taps))
   const box = (label: string, s: Sum) => (
@@ -23,8 +28,14 @@ export default function ContactTapsCard({ taps }: { taps: ContactTaps | null | u
     </div>
   )
   return (
-    <div className="bg-white rounded-xl border border-slate-200 p-4 mb-4">
-      <h3 className="text-sm font-black text-slate-900 mb-3">📲 Customers who contacted you from kuruma.lk</h3>
+    <>
+    <div role="button" tabIndex={0} onClick={() => setOpen(true)}
+      onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen(true) } }}
+      className="bg-white rounded-xl border border-slate-200 p-4 mb-4 cursor-pointer hover:border-slate-300 active:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-500">
+      <div className="flex items-start justify-between gap-3 mb-3">
+        <h3 className="text-sm font-black text-slate-900">📲 Customers who contacted you from kuruma.lk</h3>
+        <span className="shrink-0 text-xs font-bold text-emerald-700">Details ›</span>
+      </div>
       <div className="grid grid-cols-3 gap-2">
         {box('Today', taps.today)}
         {box('Last 30 days', taps.month)}
@@ -54,5 +65,7 @@ export default function ContactTapsCard({ taps }: { taps: ContactTaps | null | u
         </div>
       )}
     </div>
+    {open && <ContactTapsDetails onClose={() => setOpen(false)} />}
+    </>
   )
 }
