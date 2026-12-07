@@ -150,7 +150,8 @@ export default function ProductDetailPage({ initial }: { initial?: { product: an
   const vendor = product.vendor
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-20 sm:pb-4">
+    // data-tap-*: WhatsApp / Call taps counted for the shop (ContactTapTracker)
+    <div className="min-h-screen bg-slate-50 pb-20 sm:pb-4" data-tap-vendor={vendor?.id || undefined} data-tap-product={product.id} data-tap-source="product">
 
       {/* Lightbox */}
       {lightbox && images.length > 0 && (

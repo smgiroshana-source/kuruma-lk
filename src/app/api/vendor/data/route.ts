@@ -350,11 +350,52 @@ export async function GET(req: NextRequest) {
     }
   }
 
+  // Storefront WhatsApp / Call taps for this shop, last 30 days (2026-12-07;
+  // written by /api/analytics/tap). Both shops. Read in this load the
+  // dashboard already makes — no extra function call. A failed read (e.g.
+  // before supabase-contact-taps.sql) leaves the card hidden, never the page.
+  let contactTaps: any = null
+  {
+    const colToday = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Colombo' })
+    const dayStart = (d: string) => Date.parse(d + 'T00:00:00+05:30')
+    const daysBack = (n: number) => new Date(dayStart(colToday) - n * 86400000).toLocaleDateString('en-CA', { timeZone: 'Asia/Colombo' })
+    const { data: tapRows, error: tapErr } = await admin.from('contact_taps')
+      .select('kind, visitor, created_at, product_id, product:products(name, sku)')
+      .eq('vendor_id', vendor.id).gte('created_at', new Date(dayStart(daysBack(29))).toISOString())
+      .order('created_at', { ascending: false }).limit(5000)
+    if (tapErr) console.error('contact_taps:', tapErr.message)
+    else {
+      const rows = (tapRows || []).map((r: any) => ({ ...r, day: new Date(r.created_at).toLocaleDateString('en-CA', { timeZone: 'Asia/Colombo' }) }))
+      const sum = (from: string) => {
+        const rs = rows.filter(r => r.day >= from)
+        return {
+          whatsapp: rs.filter(r => r.kind === 'whatsapp').length,
+          call: rs.filter(r => r.kind === 'call').length,
+          // visitor changes daily, so this counts person-days, not taps
+          people: new Set(rs.map((r, i) => r.visitor ? `${r.day}|${r.visitor}` : `x${i}`)).size,
+        }
+      }
+      const byProduct = new Map<string, { name: string; sku: string; whatsapp: number; call: number }>()
+      for (const r of rows) {
+        if (!r.product_id) continue
+        const e = byProduct.get(r.product_id) || { name: r.product?.name || 'A removed part', sku: r.product?.sku || '', whatsapp: 0, call: 0 }
+        if (r.kind === 'whatsapp') e.whatsapp++; else e.call++
+        byProduct.set(r.product_id, e)
+      }
+      contactTaps = {
+        today: sum(colToday), week: sum(daysBack(6)), month: sum(daysBack(29)),
+        days: Array.from({ length: 14 }, (_, i) => { const d = daysBack(13 - i); return { day: d, taps: rows.filter(r => r.day === d).length } }),
+        top: [...byProduct.entries()].map(([id, e]) => ({ id, ...e })).sort((a, b) => (b.whatsapp + b.call) - (a.whatsapp + a.call)).slice(0, 5),
+      }
+    }
+  }
+
   const response = NextResponse.json({
     vendor,
     products,
     stats: { totalProducts, activeProducts, totalStock, stockValue, totalSales, totalSalesCount },
     dashboard,
+    contactTaps,
   })
   response.headers.set('Cache-Control', 'private, max-age=30, stale-while-revalidate=60')
   return response

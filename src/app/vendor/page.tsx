@@ -40,6 +40,7 @@ import DemandReport from './_standard/DemandReport'
 import type { PendingDraft } from './_lk_tax/TabPOS'
 import IncomingTransfers from './_shared/IncomingTransfers'
 import CountReminder from './_shared/CountReminder'
+import ContactTapsCard from './_shared/ContactTapsCard'
 import CountCoverage from './_shared/CountCoverage'
 import { countRules, type CountAge, type LocationFilter } from '@/lib/countCoverage'
 import TabCredit from './_shared/TabCredit'
@@ -2777,6 +2778,7 @@ ${(adjustmentsList || []).length > 0 ? (() => {
             listUpTo={10}
             onOpenItem={(p: any) => startTransition(() => { setCountPreset({ filter: null, age: 'all', search: p.sku || p.name }); setTab('stocktake') })} />
           <IncomingTransfers showToast={showToast} onDataChanged={() => fetchData(undefined, true)} />
+          <ContactTapsCard taps={data?.contactTaps} />
           <TabOverview
             vendor={vendor}
             stats={stats}
@@ -2801,6 +2803,7 @@ ${(adjustmentsList || []).length > 0 ? (() => {
             onCount={(filter, age) => startTransition(() => { setCountPreset({ filter, age }); setTab('stocktake') })}
             onCoverage={() => setShowCountCoverage(true)} minimal />
           <IncomingTransfers showToast={showToast} onDataChanged={() => fetchData(undefined, true)} />
+          <ContactTapsCard taps={data?.contactTaps} />
           <div className="grid grid-cols-3 gap-4 mb-8">
             <div className="bg-white rounded-xl border border-slate-200 p-4"><p className="text-2xl font-black text-orange-500">{stats.totalProducts}</p><p className="text-xs text-slate-400 mt-1">Products</p></div>
             <div className="bg-white rounded-xl border border-slate-200 p-4"><p className="text-2xl font-black text-emerald-500">{stats.activeProducts}</p><p className="text-xs text-slate-400 mt-1">Active</p></div>

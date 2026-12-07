@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next'
+import ContactTapTracker from '@/components/ContactTapTracker'
 import { safeJsonLd } from '@/lib/security'
 import Script from 'next/script'
 import './globals.css'
@@ -139,6 +140,7 @@ export default function RootLayout({
         <AuthProvider>
           {children}
           <ScrollToTop />
+          <ContactTapTracker />
         </AuthProvider>
         <script dangerouslySetInnerHTML={{ __html: `if('serviceWorker' in navigator){navigator.serviceWorker.getRegistrations().then(function(r){r.forEach(function(sw){sw.unregister()})})}` }} />
         {/* Google tag — afterInteractive so it never blocks page render */}

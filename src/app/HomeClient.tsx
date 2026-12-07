@@ -550,8 +550,8 @@ export default function HomePage({ initialProducts, initialVendors, initialSynon
                 </div>
               </div>
               <div className="flex gap-2 flex-shrink-0">
-                <a href={`tel:${selectedVendorObj!.phone}`} className="w-9 h-9 rounded-[10px] bg-[#f7f7f7] border border-[#eee] flex items-center justify-center text-sm active:bg-[#eee]">📞</a>
-                <a href={`https://wa.me/${(selectedVendorObj!.whatsapp||'').replace(/[^0-9]/g,'')}`} target="_blank" className="w-9 h-9 rounded-[10px] bg-[#25d366] flex items-center justify-center text-sm active:bg-[#1fb855]">💬</a>
+                <a href={`tel:${selectedVendorObj!.phone}`} data-tap-vendor={selectedVendorObj!.id} data-tap-source="home" className="w-9 h-9 rounded-[10px] bg-[#f7f7f7] border border-[#eee] flex items-center justify-center text-sm active:bg-[#eee]">📞</a>
+                <a href={`https://wa.me/${(selectedVendorObj!.whatsapp||'').replace(/[^0-9]/g,'')}`} target="_blank" data-tap-vendor={selectedVendorObj!.id} data-tap-source="home" className="w-9 h-9 rounded-[10px] bg-[#25d366] flex items-center justify-center text-sm active:bg-[#1fb855]">💬</a>
               </div>
             </div>
           ) : (<>
@@ -790,8 +790,8 @@ export default function HomePage({ initialProducts, initialVendors, initialSynon
                   {vc.length>0&&<div className="flex gap-1.5 flex-wrap mt-2.5">{vc.map(c=><span key={c} className="text-[10px] font-semibold px-2.5 py-1 rounded-md bg-[#f7f7f7] text-[#888]">{c}</span>)}</div>}
                 </button>
                 <div className="flex border-t border-[#f0f0f0]">
-                  <a href={`tel:${vendor.phone}`} className="flex-1 text-center text-xs font-semibold text-[#888] py-3.5 active:bg-[#fafafa] hover:bg-[#fafafa] transition border-r border-[#f0f0f0]">📞 Call</a>
-                  <a href={`https://wa.me/${(vendor.whatsapp||'').replace(/[^0-9]/g,'')}`} target="_blank" className="flex-1 text-center text-xs font-bold text-[#25d366] py-3.5 active:bg-[#f0fdf4] hover:bg-[#f0fdf4] transition border-r border-[#f0f0f0]">💬 WhatsApp</a>
+                  <a href={`tel:${vendor.phone}`} data-tap-vendor={vendor.id} data-tap-source="home" className="flex-1 text-center text-xs font-semibold text-[#888] py-3.5 active:bg-[#fafafa] hover:bg-[#fafafa] transition border-r border-[#f0f0f0]">📞 Call</a>
+                  <a href={`https://wa.me/${(vendor.whatsapp||'').replace(/[^0-9]/g,'')}`} target="_blank" data-tap-vendor={vendor.id} data-tap-source="home" className="flex-1 text-center text-xs font-bold text-[#25d366] py-3.5 active:bg-[#f0fdf4] hover:bg-[#f0fdf4] transition border-r border-[#f0f0f0]">💬 WhatsApp</a>
                   <button onClick={()=>selectVendor(vendor.id)} className="flex-1 text-center text-xs font-bold text-[#ff6b35] py-3.5 active:bg-[#fff5f0] hover:bg-[#fff5f0] transition">View Parts →</button>
                 </div>
               </div>
@@ -820,7 +820,7 @@ export default function HomePage({ initialProducts, initialVendors, initialSynon
                     <div className="w-8 h-8 rounded-lg flex items-center justify-center text-white font-black text-xs flex-shrink-0" style={{background:'linear-gradient(135deg,#ff6b35,#ff8f65)'}}>{group.vendor.name.charAt(0)}</div>
                     <div className="min-w-0"><p className="font-bold text-[13px] text-[#222] truncate">{group.vendor.name}</p><p className="text-[10px] text-[#aaa]">{group.items.length} saved</p></div>
                   </div>
-                  <a href={`https://wa.me/${(group.vendor.whatsapp||'').replace(/[^0-9]/g,'')}?text=${encodeURIComponent(`Hi ${group.vendor.name},\n\nI'm interested in these parts:\n${group.items.map(p=>`- ${p.sku} - ${p.name}`).join('\n')}\n\nPlease let me know availability and pricing.`)}`} target="_blank" className="flex items-center gap-1.5 bg-[#25d366] active:bg-[#1fb855] text-white text-[11px] font-bold px-3.5 py-2 rounded-lg shadow-[0_2px_8px_rgba(37,211,102,0.25)] flex-shrink-0">💬 WhatsApp All</a>
+                  <a data-tap-vendor={group.vendor.id||vid} data-tap-source="cart" href={`https://wa.me/${(group.vendor.whatsapp||'').replace(/[^0-9]/g,'')}?text=${encodeURIComponent(`Hi ${group.vendor.name},\n\nI'm interested in these parts:\n${group.items.map(p=>`- ${p.sku} - ${p.name}`).join('\n')}\n\nPlease let me know availability and pricing.`)}`} target="_blank" className="flex items-center gap-1.5 bg-[#25d366] active:bg-[#1fb855] text-white text-[11px] font-bold px-3.5 py-2 rounded-lg shadow-[0_2px_8px_rgba(37,211,102,0.25)] flex-shrink-0">💬 WhatsApp All</a>
                 </div>
                 <div className="space-y-2">{group.items.map(product=>{const img=getProductImage(product);return(<div key={product.id} className="bg-white rounded-xl border border-[#eee] overflow-hidden flex">
                   <a href={`/product/${(product as any).slug || product.id}`} onClick={()=>setWishlistOpen(false)} className="w-[90px] h-[90px] flex-shrink-0 bg-[#fafafa]">{img?<img src={thumb64(img)} alt={product.name} onError={imgFallback} className="w-[90px] h-[90px] object-cover"/>:<div className="w-[90px] h-[90px] flex items-center justify-center"><span className="text-2xl opacity-10">🔧</span></div>}</a>

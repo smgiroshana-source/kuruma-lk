@@ -85,7 +85,7 @@ export async function middleware(request: NextRequest) {
 // Supabase auth call first.
 export const config = {
   matcher: [
-    '/api/((?!store$|products/).*)',
+    '/api/((?!store$|products/|analytics/tap$).*)',
     '/vendor/:path*',
     '/admin/:path*',
     '/login',

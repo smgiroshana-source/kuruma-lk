@@ -135,7 +135,8 @@ export default async function ShopPage({ params }: Props) {
             <span className="text-[#555] font-semibold">{brand}</span>
           </nav>
 
-          <section className="bg-white border border-[#eee] rounded-2xl p-5 sm:p-6">
+          {/* data-tap-*: WhatsApp / Call taps counted for the shop (ContactTapTracker) */}
+          <section className="bg-white border border-[#eee] rounded-2xl p-5 sm:p-6" data-tap-vendor={vendor.id} data-tap-source="shop">
             <h1 className="text-2xl sm:text-3xl font-black text-[#111] leading-tight">
               {brand}{vendor.location ? <span className="text-[#888] font-bold"> · {vendor.location}</span> : null}
             </h1>
