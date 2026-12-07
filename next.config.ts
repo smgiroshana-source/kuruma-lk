@@ -18,6 +18,18 @@ const nextConfig: NextConfig = {
       ],
     }]
   },
+  // Product addresses that were corrected after going live. A slug normally
+  // never changes; these five were set on 2026-12-07 with the name's
+  // "Malasia" typo and fixed the same morning, before Google indexed them —
+  // but they had been in the sitemap, so the old address must still lead
+  // somewhere. Edge redirects: no function call.
+  async redirects() {
+    return ['215-45r-17', '205-55r-16', '225-50r-17', '185-65r-15', '175-70r-14'].map(size => ({
+      source: `/product/${size}-toyo-malasia-new`,
+      destination: `/product/${size}-toyo-malaysia-new`,
+      permanent: true,
+    }))
+  },
   images: {
     remotePatterns: [
       {
