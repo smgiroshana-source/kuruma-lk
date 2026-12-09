@@ -32,7 +32,10 @@ const PERIODS = [
 ] as const
 type PeriodKey = typeof PERIODS[number]['key']
 
-export default function ContactTapsDetails({ onClose }: { onClose: () => void }) {
+// A sold part's storefront page redirects to similar parts (2026-12-09), so a
+// sold part opens in the shop's own Products tab instead — photo, SOLD tag,
+// details. onOpenProduct is given the part ID to search for.
+export default function ContactTapsDetails({ onClose, onOpenProduct }: { onClose: () => void; onOpenProduct?: (sku: string) => void }) {
   const [taps, setTaps] = useState<Tap[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [period, setPeriod] = useState<PeriodKey>('30')
@@ -170,7 +173,8 @@ export default function ContactTapsDetails({ onClose }: { onClose: () => void })
                       <p className="text-[11px] text-slate-500 mt-0.5">
                         {!e.product.live ? 'Removed' : (e.product.quantity ?? 0) > 0 ? `${e.product.quantity} in stock` : <span className="text-red-600 font-bold">Sold out</span>}
                         {' · '}last {when(e.last)}
-                        {e.product.live && e.product.slug && <> · <a href={`/product/${e.product.slug}`} target="_blank" rel="noopener noreferrer" className="text-blue-600 font-semibold">View page ↗</a></>}
+                        {e.product.live && (e.product.quantity ?? 0) > 0 && e.product.slug && <> · <a href={`/product/${e.product.slug}`} target="_blank" rel="noopener noreferrer" className="text-blue-600 font-semibold">View page ↗</a></>}
+                        {e.product.live && !((e.product.quantity ?? 0) > 0) && e.product.sku && onOpenProduct && <> · <button type="button" onClick={() => { onOpenProduct(e.product!.sku); onClose() }} className="text-blue-600 font-semibold">Open in Products</button></>}
                       </p>
                     </div>
                     <div className="shrink-0 text-right text-xs text-slate-600 tabular-nums leading-5">

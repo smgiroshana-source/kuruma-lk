@@ -16,7 +16,7 @@ export type ContactTaps = {
   top: { id: string; name: string; sku: string; whatsapp: number; call: number }[]
 }
 
-export default function ContactTapsCard({ taps }: { taps: ContactTaps | null | undefined }) {
+export default function ContactTapsCard({ taps, onOpenProduct }: { taps: ContactTaps | null | undefined; onOpenProduct?: (sku: string) => void }) {
   const [open, setOpen] = useState(false)
   if (!taps) return null
   const max = Math.max(1, ...taps.days.map(d => d.taps))
@@ -65,7 +65,7 @@ export default function ContactTapsCard({ taps }: { taps: ContactTaps | null | u
         </div>
       )}
     </div>
-    {open && <ContactTapsDetails onClose={() => setOpen(false)} />}
+    {open && <ContactTapsDetails onClose={() => setOpen(false)} onOpenProduct={onOpenProduct} />}
     </>
   )
 }
