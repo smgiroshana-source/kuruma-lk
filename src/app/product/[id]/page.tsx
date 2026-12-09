@@ -2,7 +2,7 @@ import { storefrontImages } from '@/lib/damage'
 import { publicShop, withPublicShops } from '@/lib/shopName'
 import type { Metadata } from 'next'
 import { safeJsonLd } from '@/lib/security'
-import { notFound, permanentRedirect } from 'next/navigation'
+import { notFound, permanentRedirect, redirect } from 'next/navigation'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { isUUID } from '@/lib/slug'
 import { pgSafe } from '@/lib/security'
@@ -11,6 +11,7 @@ import ProductDetailClient from './ProductDetail'
 import { SITE_URL } from '@/lib/siteUrl'
 import { describeProduct } from '@/lib/productDescription'
 import { partPageOf } from '@/lib/partPages'
+import { similarInStockPath } from '@/lib/soldRedirect'
 
 // Product pages are cached (ISR) and refreshed on demand whenever the product,
 // its photos or its stock changes (revalidateProductPage, src/lib/stock.ts),
@@ -225,6 +226,15 @@ export default async function ProductPage({ params }: Props) {
   // the slug-existence check → proper 404 for unknown slugs).
   const { data: product } = await loadProduct(id)
   if (!product) notFound()
+
+  // Sold out → similar parts in stock (owner, 2026-12-09; src/lib/soldRedirect.ts).
+  // 307, not 308: the part can come back (a return), and the sale already
+  // rebuilds this cached page. If the lookup fails, the page renders as before.
+  if (!(Number(product.quantity) > 0)) {
+    let to: string | null = null
+    try { to = await similarInStockPath(admin as any, product) } catch { to = null }
+    if (to) redirect(`${to}?sold=${encodeURIComponent(String(product.sku || ''))}`)
+  }
 
   // Related parts, read here so the cached page carries everything the
   // browser shows — the page used to fetch /api/products/[id] after loading

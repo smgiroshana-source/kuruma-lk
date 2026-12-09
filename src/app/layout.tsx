@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next'
 import ContactTapTracker from '@/components/ContactTapTracker'
+import SoldNotice from '@/components/SoldNotice'
 import { safeJsonLd } from '@/lib/security'
 import Script from 'next/script'
 import './globals.css'
@@ -138,6 +139,7 @@ export default function RootLayout({
       </head>
       <body className="bg-slate-50 text-slate-900 min-h-screen">
         <AuthProvider>
+          <SoldNotice />
           {children}
           <ScrollToTop />
           <ContactTapTracker />
