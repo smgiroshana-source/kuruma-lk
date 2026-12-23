@@ -7,7 +7,7 @@ import { priceLabel } from '@/lib/partLabels'
 import type { HubFacets, HubRow } from '@/lib/hubTypes'
 import PartCard from './PartCard'
 import Pick from './Pick'
-import { GRID } from './ShopViews'
+import { GRID } from './grid'
 
 const num = (n: number) => n.toLocaleString('en-US')
 const PAGE = 60
@@ -100,7 +100,7 @@ export default function HubList({ first, total, path, facets, noun }: { first: H
         <Pick className={grey} label="Model code" value={pick.code} onChange={code => choose({ code })} options={options('code', r => r.codes || []).map(([v, c]) => [v, v, c])} />
         <Pick className={grey} label="Side" any="Either side" value={pick.side} onChange={side => choose({ side })} options={options('side', r => r.side ? [r.side] : []).map(([v, c]) => [v, SIDE[v] || v, c])} />
         <Pick className={grey} label="Condition" value={pick.condition} onChange={condition => choose({ condition })} options={options('condition', r => r.cond ? [r.cond] : []).map(([v, c]) => [v, v, c])} />
-        <Pick className={grey} label="Sort" any="Newest first" value={pick.sort} onChange={sort => choose({ sort })} always options={[['name', 'Name A to Z'], ...(priced ? [['low', 'Lowest price'], ['high', 'Highest price']] as [string, string][] : [])]} />
+        <Pick className={grey} label="Sort" any="Newest first" value={pick.sort} onChange={sort => choose({ sort })} always={total > 6} options={[['name', 'Name A to Z'], ...(priced ? [['low', 'Lowest price'], ['high', 'Highest price']] as [string, string][] : [])]} />
         {(filtered || pick.sort) && <button type="button" onClick={() => choose(NONE)} className="shrink-0 h-[42px] px-3 text-[14px] font-semibold underline underline-offset-[3px] cursor-pointer">Clear</button>}
       </div>
       <p role="status" className="mt-3 text-[#565C66]">{waiting && filtered ? 'Looking through all of them…' : `${num(n)} ${n === 1 ? noun.replace(/s$/, '') : noun} in stock`}</p>

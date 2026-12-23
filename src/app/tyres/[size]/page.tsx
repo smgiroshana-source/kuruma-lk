@@ -1,17 +1,14 @@
-import { storefrontImages } from '@/lib/damage'
 import type { Metadata } from 'next'
-import CardImg from '@/components/CardImg'
-import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { cache } from 'react'
-import { createAdminClient } from '@/lib/supabase/admin'
-import ProductThumb from '@/components/ProductThumb'
+import HubPage from '@/components/store/HubPage'
+import { H2, LinkGrid } from '@/components/store/StoreShell'
+import { hubRows, loadTyres } from '@/lib/hub'
+import { conditionLabel } from '@/lib/partLabels'
 import { SITE_URL } from '@/lib/siteUrl'
-import { safeJsonLd } from '@/lib/security'
-import { withPublicShops } from '@/lib/shopName'
 import {
   brandSlug, parseTyreSizeSlug, sameDiameterSizes, tally, tyreAliases, tyreBrandOf,
-  tyreGeometry, tyreLabel, tyreSearchLabel, tyreSizeSlug, type TyreSize,
+  tyreGeometry, tyreLabel, tyreSearchLabel, tyreSizeOf, tyreSizeSlug, type TyreSize,
 } from '@/lib/tyreSizes'
 
 // Tyre size landing pages — /tyres/165-70-r14 for "165 70 r14 tyre price in
@@ -23,31 +20,16 @@ export const revalidate = 86400 // daily backstop; a stock change refreshes the 
 
 type Props = { params: Promise<{ size: string }> }
 
-// One read per render (metadata + page): every in-stock tyre with a full size
-// (about a hundred rows), so the related sizes come from the same read.
-const loadTyres = cache(async () => {
-  const admin = createAdminClient()
-  const { data, error } = await (admin.from('products') as any)
-    .select('id, name, sku, make, tyre_brand, condition, quantity, slug, product_type, tyre_width, tyre_profile, tyre_rim, origin_country, category, created_at, vendor:vendors(name, slug), images:product_images(url, sort_order, is_damage, damage_resolved_at)')
-    .eq('is_active', true).gt('quantity', 0)
-    .not('tyre_width', 'is', null).not('tyre_profile', 'is', null).not('tyre_rim', 'is', null)
-    .order('created_at', { ascending: false })
-  if (error) throw error
-  return withPublicShops((data || []) as any[])
-})
-
-const sizeOf = (r: any): TyreSize => ({ width: r.tyre_width, profile: r.tyre_profile, rim: r.tyre_rim })
-
 const load = cache(async (slug: string) => {
   const size = parseTyreSizeSlug(slug)
   if (!size) return null
   const all = await loadTyres()
-  const items = all.filter(r => tyreSizeSlug(sizeOf(r)) === slug)
+  const items = all.filter(r => tyreSizeSlug(tyreSizeOf(r)) === slug)
   if (!items.length) return null
   // Every in-stock size, with its count
   const sizes = new Map<string, { size: TyreSize; count: number }>()
   for (const r of all) {
-    const s = sizeOf(r), k = tyreSizeSlug(s)
+    const s = tyreSizeOf(r), k = tyreSizeSlug(s)
     sizes.set(k, { size: s, count: (sizes.get(k)?.count || 0) + 1 })
   }
   // A brand links to its page only when that page exists: the make hub reads `make`
@@ -57,7 +39,7 @@ const load = cache(async (slug: string) => {
 
 export async function generateStaticParams() {
   const all = await loadTyres()
-  return [...new Set(all.map(r => tyreSizeSlug(sizeOf(r))))].map(size => ({ size }))
+  return [...new Set(all.map(r => tyreSizeSlug(tyreSizeOf(r))))].map(size => ({ size }))
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -82,7 +64,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
 }
 
-const pct = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(1)}%`
+const pct = (v: number) => Math.abs(v) < 0.05 ? 'same' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(1)}%`
 
 export default async function TyreSizePage({ params }: Props) {
   const { size: slug } = await params
@@ -97,7 +79,7 @@ export default async function TyreSizePage({ params }: Props) {
 
   // Facts from the listings themselves
   const brands = tally(items.map(tyreBrandOf))
-  const conditions = tally(items.map(r => r.condition))
+  const conditions = tally(items.map(r => conditionLabel(r.condition)))
   const origins = tally(items.map(r => r.origin_country))
   const shops = tally(items.map(r => r.vendor?.name))
   const list = (rows: [string, number][]) => rows.map(([k, c]) => `${k} (${c})`).join(', ')
@@ -112,7 +94,7 @@ export default async function TyreSizePage({ params }: Props) {
     `kuruma.lk has ${n} ${label} tyre${n === 1 ? '' : 's'} in stock` +
       (shops.length ? ` at ${shops.map(([k]) => k).join(' and ')}` : '') + '.',
     brands.length ? `Brands: ${list(brands)}.` : '',
-    conditions.length ? `Condition: ${list(conditions).replace(/New-Other/g, 'New (other)')}.` : '',
+    conditions.length ? `Condition: ${list(conditions)}.` : '',
     origins.length ? `Made in: ${list(origins)}.` : '',
   ].filter(Boolean)
 
@@ -122,7 +104,7 @@ export default async function TyreSizePage({ params }: Props) {
       a: `Tyre prices move with imports and the exchange rate, so the shops quote today's price on request. ` +
         `There ${n === 1 ? 'is' : 'are'} ${n} ${label} tyre${n === 1 ? '' : 's'} in stock now` +
         (brands.length ? ` (${brands.map(([b]) => b).join(', ')})` : '') +
-        ` — tap one for its photos and part ID, then message the shop on WhatsApp. There is no obligation.`,
+        `; tap one for its photos and part ID, then message the shop on WhatsApp. There is no obligation.`,
     },
     {
       q: `What does ${label} mean?`,
@@ -133,7 +115,7 @@ export default async function TyreSizePage({ params }: Props) {
       q: `Is there another size close to ${label}?`,
       a: `In stock now with an overall height within 3% of ${label}: ` +
         close.map(c => `${tyreLabel(c.size)} (${pct(c.diffPct)})`).join(', ') +
-        `. A different size changes the speedometer reading and must suit your rim and load — have a tyre fitter confirm it for your vehicle.`,
+        `. A different size changes the speedometer reading and must suit your rim and load, so have a tyre fitter confirm it for your vehicle.`,
     }] : []),
   ]
 
@@ -165,125 +147,35 @@ export default async function TyreSizePage({ params }: Props) {
     mainEntity: faqs.map(f => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })),
   }
 
-  const chip = 'bg-white border border-slate-200 hover:border-orange-400 rounded-xl px-3 py-2 text-sm font-bold text-slate-800 transition-colors'
+  const dl = [
+    ['Width', `${size.width} mm`],
+    ['Sidewall', `${size.profile}% of the width, about ${g.sidewall} mm`],
+    ['Rim', `${size.rim} inch`],
+    ['Overall height', `about ${g.diameter} mm`],
+    ['Once around', `about ${g.circumference} mm`],
+    ['Turns per km', `about ${g.revsPerKm}`],
+  ]
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }} />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(faqJsonLd) }} />
-      <div className="max-w-5xl mx-auto px-4 py-8">
-        <nav className="text-xs text-slate-400 mb-3">
-          <Link href="/" className="hover:text-orange-500">Home</Link> <span className="mx-1">›</span>
-          <Link href="/tyres" className="hover:text-orange-500">Tyres</Link> <span className="mx-1">›</span>
-          <span className="text-slate-600 font-semibold">{label}</span>
-        </nav>
-        <h1 className="text-2xl sm:text-3xl font-black text-slate-900">
-          {typed} Tyre Price <span className="text-slate-400 font-semibold text-lg">in Sri Lanka</span>
-        </h1>
-        <p className="text-xs text-slate-400 mt-1">Also written {tyreAliases(size).join(' · ')}</p>
-        <p className="text-sm text-slate-600 mt-3 max-w-3xl leading-relaxed">{facts.join(' ')}</p>
-        <p className="text-sm text-slate-500 mt-1 max-w-3xl">
-          Prices follow the market daily — message the shop on WhatsApp for <strong>today&apos;s {typed} price</strong>.
-        </p>
-
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 mt-6">
-          {items.map((p: any) => {
-            const pics = storefrontImages(p.images)
-            const img = pics.cover
-            const brand = tyreBrandOf(p)
-            return (
-              <Link key={p.id} href={`/product/${p.slug || p.id}`}
-                className="relative bg-white rounded-xl border border-slate-200 hover:border-orange-400 overflow-hidden transition-colors">
-                {img
-                  ? <CardImg url={img.url} alt={p.name} className="w-full aspect-square object-cover" />
-                  : <ProductThumb product={p} variant="card" className="w-full aspect-square" />}
-                {pics.damage.length > 0 && (
-                  <span className="absolute top-2 left-2 text-[10px] font-black px-1.5 py-0.5 rounded bg-amber-500 text-white shadow">⚠ Damage photos</span>
-                )}
-                <div className="p-3">
-                  <p className="text-sm font-bold text-slate-900 leading-tight line-clamp-2">{p.name}</p>
-                  <p className="text-xs text-slate-400 mt-1">
-                    {[brand, p.condition, p.origin_country].filter(Boolean).join(' · ')}
-                  </p>
-                  <p className="text-xs font-bold text-orange-500 mt-1.5">Ask today&apos;s price →</p>
-                </div>
-              </Link>
-            )
-          })}
-        </div>
-
-        {brands.some(([b]) => brandPages.has(b)) && (
-          <div className="mt-8">
-            <h2 className="text-base font-black text-slate-800 mb-2">{label} brands in stock</h2>
-            <div className="flex flex-wrap gap-2">
-              {brands.filter(([b]) => brandPages.has(b)).map(([b, c]) => (
-                <Link key={b} href={`/${brandSlug(b)}`} className={chip}>
-                  {b} tyres <span className="text-slate-400 font-semibold">({c} in {label})</span>
-                </Link>
-              ))}
-            </div>
-          </div>
-        )}
-
-        <div className="mt-8 bg-white rounded-2xl border border-slate-200 p-5 sm:p-6">
-          <h2 className="text-lg font-black text-slate-900 mb-3">{label} size explained</h2>
-          <dl className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-3 text-sm">
-            {[
-              ['Width', `${size.width} mm`],
-              ['Profile (sidewall)', `${size.profile}% · about ${g.sidewall} mm`],
-              ['Rim', `${size.rim} inch`],
-              ['Overall height', `about ${g.diameter} mm`],
-              ['Circumference', `about ${g.circumference} mm`],
-              ['Turns per km', `about ${g.revsPerKm}`],
-            ].map(([k, v]) => (
-              <div key={k}>
-                <dt className="text-xs text-slate-400">{k}</dt>
-                <dd className="font-bold text-slate-800">{v}</dd>
-              </div>
-            ))}
-          </dl>
-          <p className="text-xs text-slate-500 mt-4">
-            Check the size printed on your present tyre&apos;s sidewall before you buy.
-          </p>
-
-          {close.length > 0 && (<>
-            <h3 className="text-sm font-black text-slate-900 mt-6 mb-1">In stock with nearly the same overall height</h3>
-            <p className="text-xs text-slate-500 mb-3">
-              Within 3% of {label}. A different size changes the speedometer reading and must suit your rim and load — have a tyre fitter confirm it for your vehicle.
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {close.map(c => (
-                <Link key={tyreSizeSlug(c.size)} href={`/tyres/${tyreSizeSlug(c.size)}`} className={chip}>
-                  {tyreLabel(c.size)} <span className="text-slate-400 font-semibold">{pct(c.diffPct)}</span>
-                </Link>
-              ))}
-            </div>
-          </>)}
-
-          <div className="space-y-3 mt-6">
-            {faqs.map(f => (
-              <div key={f.q}>
-                <h3 className="text-sm font-bold text-slate-800">{f.q}</h3>
-                <p className="text-sm text-slate-600 mt-0.5">{f.a}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {sameRim.length > 0 && (
-          <div className="mt-8">
-            <h2 className="text-base font-black text-slate-800 mb-2">Other {size.rim}-inch tyre sizes in stock</h2>
-            <div className="flex flex-wrap gap-2">
-              {sameRim.map(o => (
-                <Link key={tyreSizeSlug(o.size)} href={`/tyres/${tyreSizeSlug(o.size)}`} className={chip}>
-                  {tyreLabel(o.size)} <span className="text-slate-400 font-semibold">({o.count})</span>
-                </Link>
-              ))}
-            </div>
-          </div>
-        )}
-        <p className="mt-6 text-sm"><Link href="/tyres" className="font-bold text-orange-600 hover:underline">All tyre sizes in stock →</Link></p>
-      </div>
-    </div>
+    <HubPage
+      title={`${typed} Tyre Price`} sub={`In Sri Lanka. Also written ${tyreAliases(size).join(', ')}`} path={`/tyres/${slug}`} rows={hubRows(items, true)} noun="tyres"
+      all={{ label: 'All sizes', href: '/tyres' }} here={label}
+      links={sameRim.map(o => ({ label: tyreLabel(o.size), href: `/tyres/${tyreSizeSlug(o.size)}`, count: o.count }))}
+      linksTitle={`Other ${size.rim} inch sizes in stock`} moreLabel="More sizes"
+      about={{ title: `${label} tyres in stock`, paragraphs: [facts.join(' '), `Prices follow the market, so message the shop on WhatsApp for today's ${typed} price. Quotes are free.`] }}
+      faqs={faqs} jsonLd={[jsonLd, faqJsonLd]}
+      crumbs={[{ name: 'Home', href: '/' }, { name: 'Tyres', href: '/tyres' }, { name: `${label} tyres`, href: `/tyres/${slug}` }]}
+    >
+      <LinkGrid title={`${label} by brand`} links={brands.filter(([b]) => brandPages.has(b)).map(([b, count]) => ({ label: `${b} tyres`, href: `/${brandSlug(b)}`, count }))} />
+      <section className="mt-12">
+        <h2 className={H2}>What {label} means</h2>
+        <dl className="mt-2 grid md:grid-cols-2 gap-x-12">
+          {dl.map(([k, v]) => <div key={k} className="flex justify-between gap-5 py-3 border-b border-[#E3E4E8]"><dt className="text-[#565C66]">{k}</dt><dd className="font-semibold text-right">{v}</dd></div>)}
+        </dl>
+        <p className="mt-3 text-[#565C66]">Check the size printed on the side of your present tyre before you buy.</p>
+      </section>
+      <LinkGrid title="Nearly the same height, in stock" links={close.map(c => ({ label: tyreLabel(c.size), href: `/tyres/${tyreSizeSlug(c.size)}`, note: pct(c.diffPct) }))}
+        note={`Within 3% of ${label}. A different size changes the speedometer reading and must suit your rim and load, so have a tyre fitter confirm it for your vehicle.`} />
+    </HubPage>
   )
 }

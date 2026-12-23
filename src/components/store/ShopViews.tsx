@@ -1,6 +1,7 @@
 'use client'
 // The Shops and Saved pages of the home screen, and the "ask a shop" box a
 // search ends with when the part isn't in stock.
+import { GRID } from './grid'
 import CardImg from '@/components/CardImg'
 import { toWhatsAppNumber } from '@/lib/constants'
 import PartCard from './PartCard'
@@ -11,7 +12,6 @@ export type Shop = { id: string; name: string; slug: string; phone?: string | nu
 const num = (n: number) => n.toLocaleString('en-US')
 const town = (s?: string | null) => String(s || '').replace(/,(?=\S)/g, ', ')
 export const waLink = (shop: Shop, text: string) => `https://wa.me/${toWhatsAppNumber(shop.whatsapp || shop.phone || '')}?text=${encodeURIComponent(text)}`
-export const GRID = 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-x-3 gap-y-5 sm:gap-x-4 lg:gap-x-[18px] lg:gap-y-8'
 
 /** Call + WhatsApp. data-tap-vendor is what the tap counter looks for. */
 export function ShopContact({ shop, text, source = 'home', className = '' }: { shop: Shop; text: string; source?: string; className?: string }) {

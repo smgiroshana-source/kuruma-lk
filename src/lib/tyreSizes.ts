@@ -19,6 +19,8 @@ export type TyreRow = {
 
 export type TyreSize = { width: number; profile: number; rim: number }
 
+export const tyreSizeOf = (r: any): TyreSize => ({ width: r.tyre_width, profile: r.tyre_profile, rim: r.tyre_rim })
+
 /** /tyres/165-70-r14 — the same slug the sitemap, product and shop pages build */
 export const tyreSizeSlug = (s: TyreSize) => `${s.width}-${s.profile}-r${s.rim}`
 

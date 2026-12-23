@@ -19,19 +19,29 @@ import type { HubFacets, HubRow } from '@/lib/hubTypes'
 
 export const HUB_FIRST = 60
 
+const COLUMNS = 'id, name, sku, category, make, model, model_code, side, condition, price, show_price, quantity, slug, created_at, ' +
+  'product_type, tyre_brand, tyre_width, tyre_profile, tyre_rim, origin_country, vendor:vendors(name, slug), images:product_images(url, sort_order, is_damage, damage_resolved_at)'
+
 /** Every part in stock for a make, or one of its cars, newest first. One read
  *  per render, shared by the page and its metadata. */
 export const loadHub = cache(async (make: string, model = ''): Promise<any[]> => {
   const admin = createAdminClient()
   return withPublicShops(await fetchAllRows<any>((from, to) => {
-    let q = (admin.from('products') as any)
-      .select('id, name, sku, category, make, model, model_code, side, condition, price, show_price, quantity, slug, created_at, ' +
-        'product_type, tyre_width, tyre_profile, tyre_rim, origin_country, vendor:vendors(name, slug), images:product_images(url, sort_order, is_damage, damage_resolved_at)')
+    let q = (admin.from('products') as any).select(COLUMNS)
       .ilike('make', slugIlike(make))
     if (model) q = q.ilike('model', slugIlike(model))
     return q.eq('is_active', true).gt('quantity', 0)
       .order('created_at', { ascending: false }).order('id', { ascending: false }).range(from, to)
   }))
+})
+
+/** Every tyre in stock with a full size, newest first: the tyre pages */
+export const loadTyres = cache(async (): Promise<any[]> => {
+  const admin = createAdminClient()
+  return withPublicShops(await fetchAllRows<any>((from, to) => (admin.from('products') as any).select(COLUMNS)
+    .eq('is_active', true).gt('quantity', 0)
+    .not('tyre_width', 'is', null).not('tyre_profile', 'is', null).not('tyre_rim', 'is', null)
+    .order('created_at', { ascending: false }).order('id', { ascending: false }).range(from, to)))
 })
 
 /** The codes a part answers to. '' when the record and the name disagree. */

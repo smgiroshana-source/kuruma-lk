@@ -38,7 +38,6 @@ export type DescribedProduct = {
 export type ProductCopy = {
   summary: string            // ~160 chars: meta description, JSON-LD, share cards
   paragraphs: string[]       // "About this part"
-  checks: string[]           // "Before you buy"
   sellerNotes: string        // the seller's own text, damage lines removed
   damage: string | null      // the newest open damage note, if any
   code: string               // model code safe to state ('' when it clashes with the name)
@@ -135,7 +134,7 @@ export function describeProduct(p: DescribedProduct, seller?: { name?: string | 
   paragraphs.push(
     `${cond.short ? cond.short + ' ' : ''}${name}${fits}.` +
     (cond.long ? ` ${cond.long}` : '') +
-    (side ? (isLeftRight(side) ? ` This is the ${sideLabel(side)} part.` : ` Position: ${sideLabel(side)}.`) : '') +
+    (side ? (isLeftRight(side) ? ` This is the ${sideLabel(side)} part.` : ` Position: ${sideLabel(side)}.`) : unsureSide ? ' Ask the shop to confirm whether it is the left or the right side.' : '') +
     (colour ? ` Colour: ${colour}.` : '') +
     (origin ? ` Origin: ${origin}.` : ''),
   )
@@ -169,15 +168,6 @@ export function describeProduct(p: DescribedProduct, seller?: { name?: string | 
     (sku ? `Quote part ID ${sku}${oem ? ` (part number ${oem})` : ''} when you contact the seller.` : ''),
   )
 
-  const checks = [
-    tyre ? `Size ${tyreSize} matches your current tyres` : code ? `Your vehicle's model code is ${code}` : vehicle ? `It suits your generation of ${vehicle} — confirm the model code with the seller` : '',
-    side ? (isLeftRight(side) ? `You need the ${sideLabel(side)}` : `It is the ${sideLabel(side)} one you need`) : '',
-    unsureSide ? 'The shop has confirmed which side it is, left or right' : '',
-    oem ? `The part number matches ${oem}` : '',
-    category === 'Body Parts' ? 'You have allowed for paint matching' : '',
-    damage ? `You have read the damage note: "${damage}"` : '',
-  ].filter(Boolean)
-
   const summary = [
     `${cond.short ? cond.short + ' ' : ''}${name}${fits}.`,
     damage ? `Damage: ${damage}.` : '',
@@ -186,5 +176,5 @@ export function describeProduct(p: DescribedProduct, seller?: { name?: string | 
     priced ? `Price ${price}.` : 'Ask for today\'s price.',
   ].filter(Boolean).join(' ').slice(0, 300)
 
-  return { summary, paragraphs: paragraphs.filter(Boolean), checks, sellerNotes: own, damage, code: tyre ? '' : code }
+  return { summary, paragraphs: paragraphs.filter(Boolean), sellerNotes: own, damage, code: tyre ? '' : code }
 }

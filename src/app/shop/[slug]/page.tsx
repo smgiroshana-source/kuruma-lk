@@ -4,11 +4,16 @@ import { notFound } from 'next/navigation'
 import { cache } from 'react'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { fetchAllRows } from '@/lib/fetchAll'
-import { storefrontImages } from '@/lib/damage'
-import CardImg from '@/components/CardImg'
-import { safeJsonLd } from '@/lib/security'
 import { SITE_URL } from '@/lib/siteUrl'
 import { hubSlug } from '@/lib/partPages'
+import { hubRows } from '@/lib/hub'
+import { hubDisplay } from '@/lib/hubSlug'
+import { vehicleWord } from '@/lib/partLabels'
+import { tyreLabel, tyreSizeOf, tyreSizeSlug } from '@/lib/tyreSizes'
+import ContactBar from '@/components/store/ContactBar'
+import PartCard from '@/components/store/PartCard'
+import { GRID } from '@/components/store/grid'
+import StoreShell, { H2, LinkGrid, PageTitle } from '@/components/store/StoreShell'
 import { publicShop, shopLegalName } from '@/lib/shopName'
 
 // Shop pages — /shop/wheel-mart, /shop/sakura-auto-parts (2026-11-29).
@@ -32,17 +37,21 @@ const load = cache(async (slug: string) => {
     .eq('slug', slug).eq('status', 'approved').maybeSingle()
   if (error) throw error
   if (!vendor) return null
-  const products: any[] = await fetchAllRows((from, to) => (admin.from('products') as any)
-    .select('id, name, slug, make, model, condition, created_at, tyre_width, tyre_profile, tyre_rim, images:product_images(url, sort_order, is_damage, damage_resolved_at)')
+  const mine = (columns: string) => (admin.from('products') as any).select(columns)
     .eq('vendor_id', vendor.id).eq('is_active', true).gt('quantity', 0)
     .order('created_at', { ascending: false }).order('id', { ascending: false })
-    .range(from, to))
+  // Photos only for the parts shown; the rest of the stock is just counted
+  const [products, { data: latest, error: failed }] = await Promise.all([
+    fetchAllRows<any>((from, to) => mine('id, make, model, tyre_width, tyre_profile, tyre_rim').range(from, to)),
+    mine('id, name, category, make, model, condition, price, show_price, slug, created_at, product_type, tyre_width, tyre_profile, tyre_rim, origin_country, images:product_images(url, sort_order, is_damage, damage_resolved_at)').limit(120),
+  ])
+  if (failed) throw failed
   const pub = publicShop(vendor)
   const brand = pub.name !== vendor.name ? pub.name : titleCase(vendor.name)
   const also = shopLegalName(vendor)
   // "Depanama,Pannipitiya" → "Depanama, Pannipitiya"
   const tidy = (s: string | null) => (s || '').replace(/\s*,\s*/g, ', ').trim()
-  return { vendor: { ...vendor, location: tidy(vendor.location), address: tidy(vendor.address) }, products, brand, also, what: SELLS[vendor.slug] }
+  return { vendor: { ...vendor, location: tidy(vendor.location), address: tidy(vendor.address) }, products, latest: hubRows(latest || []).slice(0, 30), brand, also, what: SELLS[vendor.slug] }
 })
 
 const titleCase = (s: string) => s.toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase()).replace(/\(Pvt\)/i, '(Pvt)')
@@ -76,23 +85,30 @@ export default async function ShopPage({ params }: Props) {
   const { slug } = await params
   const d = await load(slug)
   if (!d) notFound()
-  const { vendor, products, brand, also, what: known } = d
+  const { vendor, products, latest, brand, also, what: known } = d
   const url = `${SITE_URL}/shop/${vendor.slug}`
   const what = known || sells(products)
   const wa = toWhatsAppNumber(vendor.whatsapp)
   const telHref = String(vendor.phone || '').replace(/[^\d+]/g, '')
-  const mapsQuery = [vendor.address, vendor.location, 'Sri Lanka'].filter(Boolean).join(', ')
+  // The town once, though the record often has it in both fields
+  const plain = (s: string) => s.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, ' ').trim()
+  const address = plain(vendor.address).includes(plain(vendor.location)) ? vendor.address : [vendor.address, vendor.location].filter(Boolean).join(', ')
+  const mapsQuery = [address, 'Sri Lanka'].filter(Boolean).join(', ')
+  // The shop's own words, unless they only repeat the line under its name
+  const said = plain(`${what} ${vendor.location}`).split(' ')
+  const words = plain(vendor.description || '').split(' ').some(w => w && !said.includes(w)) ? vendor.description : ''
 
-  // What they stock: makes and models with links to the hubs, tyre sizes
-  const count = (keys: string[]) => {
-    const m = new Map<string, number>()
-    for (const k of keys) if (k) m.set(k, (m.get(k) || 0) + 1)
-    return [...m.entries()].sort((a, b) => b[1] - a[1])
+  // What they stock, linked to the pages for it. Grouped by address, so
+  // "WAGON R" and "Wagon R" are one car.
+  const links = (rows: { href: string; label: string }[]) => {
+    const m = new Map<string, { href: string; label: string; count: number }>()
+    for (const r of rows) { const x = m.get(r.href); if (x) x.count++; else m.set(r.href, { ...r, count: 1 }) }
+    return [...m.values()].sort((a, b) => b.count - a.count)
   }
-  const makes = count(products.map(p => (p.make || '').trim())).filter(([k]) => hubSlug(k).length >= 2).slice(0, 12)
-  const models = count(products.filter(p => p.make && p.model).map(p => `${p.make.trim()}|${p.model.trim()}`)).filter(([, c]) => c >= 3).slice(0, 24)
-  const sizes = count(products.filter(p => p.tyre_width && p.tyre_profile && p.tyre_rim).map(p => `${p.tyre_width}/${p.tyre_profile}R${p.tyre_rim}`)).slice(0, 30)
-  const newest = products.slice(0, 48)
+  const named = products.filter(p => hubSlug(p.make || '').length >= 2)
+  const makes = links(named.map(p => ({ href: `/${hubSlug(p.make)}`, label: vehicleWord(p.make) }))).slice(0, 16)
+  const cars = links(named.filter(p => hubSlug(p.model || '')).map(p => ({ href: `/${hubSlug(p.make)}/${hubSlug(p.model)}`, label: `${vehicleWord(p.make)} ${hubDisplay(hubSlug(p.model), p.model)}` }))).filter(c => c.count >= 3).slice(0, 24)
+  const sizes = links(products.filter(p => p.tyre_width && p.tyre_profile && p.tyre_rim).map(p => ({ href: `/tyres/${tyreSizeSlug(tyreSizeOf(p))}`, label: tyreLabel(tyreSizeOf(p)) }))).slice(0, 32)
 
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -118,113 +134,39 @@ export default async function ShopPage({ params }: Props) {
     ],
   }
 
+  const all = `/?shop=${vendor.slug}`, count = products.length.toLocaleString('en-US')
+  const waHref = wa ? `https://wa.me/${wa}?text=${encodeURIComponent(`Hi ${brand}, I found you on kuruma.lk.`)}` : ''
+
   return (
-    <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }} />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(crumbsLd) }} />
-      <div className="min-h-screen bg-[#fafafa]">
-        <header className="bg-white border-b border-[#eee]">
-          <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
-            <a href="/" className="text-xl font-black"><span className="text-[#ff6b35]">kuruma</span><span className="text-[#333]">.lk</span></a>
-            <a href="/" className="text-sm font-semibold text-[#666] hover:text-[#ff6b35]">All parts</a>
-          </div>
-        </header>
-
-        <main className="max-w-6xl mx-auto px-4 py-5">
-          <nav className="text-xs text-[#aaa] mb-2" aria-label="Breadcrumb">
-            <a href="/" className="hover:text-[#ff6b35]">Home</a><span className="mx-1.5">›</span>
-            <span className="text-[#555] font-semibold">{brand}</span>
-          </nav>
-
-          {/* data-tap-*: WhatsApp / Call taps counted for the shop (ContactTapTracker) */}
-          <section className="bg-white border border-[#eee] rounded-2xl p-5 sm:p-6" data-tap-vendor={vendor.id} data-tap-source="shop">
-            <h1 className="text-2xl sm:text-3xl font-black text-[#111] leading-tight">
-              {brand}{vendor.location ? <span className="text-[#888] font-bold"> · {vendor.location}</span> : null}
-            </h1>
-            <p className="text-sm font-bold text-[#ff6b35] mt-1">{what}{also ? <span className="text-[#888] font-semibold"> · {also}</span> : null}</p>
-            {vendor.description && <p className="text-sm text-[#555] mt-3 max-w-2xl">{vendor.description}</p>}
-
-            <dl className="grid sm:grid-cols-3 gap-4 mt-5 text-sm">
-              <div>
-                <dt className="text-[11px] font-bold text-[#aaa] uppercase tracking-wide">Address</dt>
-                <dd className="font-semibold text-[#333] mt-0.5">{[vendor.address, vendor.location].filter(Boolean).join(', ') || '—'}</dd>
-                {mapsQuery && <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapsQuery)}`} className="text-xs font-bold text-[#ff6b35]" rel="nofollow noopener" target="_blank">Open in Google Maps →</a>}
-              </div>
-              {vendor.phone && (
-                <div>
-                  <dt className="text-[11px] font-bold text-[#aaa] uppercase tracking-wide">Phone</dt>
-                  <dd className="mt-0.5"><a href={`tel:${telHref}`} className="font-semibold text-[#333] hover:text-[#ff6b35]">{vendor.phone}</a></dd>
-                </div>
-              )}
-              <div>
-                <dt className="text-[11px] font-bold text-[#aaa] uppercase tracking-wide">In stock</dt>
-                <dd className="font-semibold text-[#333] mt-0.5">{products.length.toLocaleString()} parts on kuruma.lk</dd>
-              </div>
-            </dl>
-
-            {wa && (
-              <a href={`https://wa.me/${wa}?text=${encodeURIComponent(`Hi ${brand}, I found you on kuruma.lk.`)}`} rel="nofollow noopener" target="_blank"
-                className="inline-block mt-5 bg-[#25d366] hover:bg-[#1ebe5b] text-white font-black text-sm px-5 py-3 rounded-xl">
-                WhatsApp {brand}
-              </a>
-            )}
-          </section>
-
-          {(makes.length > 0 || sizes.length > 0) && (
-            <section className="bg-white border border-[#eee] rounded-2xl p-5 sm:p-6 mt-4">
-              {sizes.length > 0 && (<>
-                <h2 className="text-base font-black text-[#222] mb-2">Tyre sizes in stock at {brand}</h2>
-                <div className="flex flex-wrap gap-2 mb-4">
-                  {sizes.map(([s, c]) => (
-                    <a key={s} href={`/tyres/${s.replace('/', '-').replace('R', '-r')}`} className="text-xs font-semibold text-[#444] bg-[#f5f5f5] hover:bg-[#ffe9df] hover:text-[#ff6b35] border border-[#eee] rounded-full px-3 py-1.5">
-                      {s} <span className="text-[#aaa] font-normal">({c})</span>
-                    </a>
-                  ))}
-                </div>
-              </>)}
-              {models.length > 0 && (<>
-                <h2 className="text-base font-black text-[#222] mb-2">Spare parts by car at {brand}</h2>
-                <div className="flex flex-wrap gap-2 mb-4">
-                  {models.map(([k, c]) => { const [mk, md] = k.split('|'); return (
-                    <a key={k} href={`/${hubSlug(mk)}/${hubSlug(md)}`} className="text-xs font-semibold text-[#444] bg-[#f5f5f5] hover:bg-[#ffe9df] hover:text-[#ff6b35] border border-[#eee] rounded-full px-3 py-1.5">
-                      {titleCase(mk)} {titleCase(md)} <span className="text-[#aaa] font-normal">({c})</span>
-                    </a>
-                  ) })}
-                </div>
-              </>)}
-              {makes.length > 1 && (<>
-                <h3 className="text-sm font-bold text-[#333] mb-2">Makes</h3>
-                <div className="flex flex-wrap gap-2">
-                  {makes.map(([k, c]) => (
-                    <a key={k} href={`/${hubSlug(k)}`} className="text-xs font-semibold text-[#444] bg-[#f5f5f5] hover:bg-[#ffe9df] hover:text-[#ff6b35] border border-[#eee] rounded-full px-3 py-1.5">
-                      {titleCase(k)} <span className="text-[#aaa] font-normal">({c})</span>
-                    </a>
-                  ))}
-                </div>
-              </>)}
-            </section>
-          )}
-
-          {newest.length > 0 && (
-            <section className="mt-4">
-              <h2 className="text-base font-black text-[#222] mb-3">Newest at {brand}</h2>
-              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">
-                {newest.map(p => {
-                  const cover = storefrontImages(p.images).cover
-                  return (
-                    <a key={p.id} href={`/product/${p.slug || p.id}`} className="bg-white border border-[#eee] rounded-xl overflow-hidden hover:border-[#ff6b35]">
-                      <div className="aspect-square bg-[#f5f5f5]">
-                        {cover && <CardImg url={cover.url} alt={p.name} className="w-full h-full object-cover" />}
-                      </div>
-                      <p className="p-2 text-[11px] font-bold text-[#333] line-clamp-2 leading-tight">{p.name}</p>
-                    </a>
-                  )
-                })}
-              </div>
-            </section>
-          )}
-        </main>
+    <StoreShell jsonLd={[jsonLd, crumbsLd]} className="pb-[84px] md:pb-0" tap={{ 'data-tap-vendor': vendor.id, 'data-tap-source': 'shop' }}
+      crumbs={[{ name: 'Home', href: '/' }, { name: 'Shops', href: '/?tab=shops' }, { name: brand, href: `/shop/${vendor.slug}` }]}>
+      <div className="md:grid md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] md:gap-12 md:items-start">
+        <div>
+          <PageTitle title={brand} sub={[what, vendor.location && `in ${vendor.location}`].filter(Boolean).join(' ')} />
+          {also && <p className="mt-1 text-[#565C66]">{also}</p>}
+          {words && <p className="mt-3.5 max-w-[66ch]">{words}</p>}
+        </div>
+        <div className="mt-5 md:mt-0 md:rounded-[24px] md:border md:border-[#E3E4E8] md:p-6">
+          <dl>
+            {address && <div className="flex justify-between gap-5 py-3 border-b border-[#E3E4E8]"><dt className="text-[#565C66]">Address</dt><dd className="text-right font-semibold">{address}
+              <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapsQuery)}`} rel="nofollow noopener" target="_blank" className="block w-fit ml-auto pt-2 pb-1 underline underline-offset-[3px]">Open the map</a></dd></div>}
+            {vendor.phone && <div className="flex justify-between gap-5 py-3 border-b border-[#E3E4E8]"><dt className="text-[#565C66]">Phone</dt><dd className="font-semibold"><a href={`tel:${telHref}`} className="py-2">{vendor.phone}</a></dd></div>}
+            <div className="flex justify-between gap-5 py-3"><dt className="text-[#565C66]">In stock</dt><dd className="font-semibold">{count} parts</dd></div>
+          </dl>
+          <ContactBar phone={telHref} name={brand} waHref={waHref} ask="WhatsApp" className="md:pt-3" />
+        </div>
       </div>
-    </>
+
+      {latest.length > 0 && (
+        <section className="mt-9 md:mt-12">
+          <div className="flex items-baseline justify-between gap-4"><h2 className={H2}>Just in</h2><a href={all} className="shrink-0 py-2 text-[14px] font-semibold underline underline-offset-[3px]">Search this shop</a></div>
+          <div className={`mt-3 ${GRID}`}>{latest.map((p, i) => <PartCard key={p.id} part={p} eager={i < 4} />)}</div>
+          {products.length > latest.length && <div className="mt-8 text-center"><a href={all} className="inline-grid place-items-center h-12 px-6 rounded-full bg-[#0F1115] text-white font-semibold">See all {count} parts</a></div>}
+        </section>
+      )}
+      <LinkGrid title="Parts by car" links={cars} />
+      <LinkGrid title="Tyre sizes" links={sizes} />
+      {makes.length > 1 && <LinkGrid title="Makes and brands" links={makes} />}
+    </StoreShell>
   )
 }

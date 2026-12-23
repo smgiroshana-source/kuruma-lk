@@ -6,4 +6,4 @@ export type HubRow = {
   category?: string | null; product_type?: string | null; tyre_width?: any; tyre_profile?: any; tyre_rim?: any; origin_country?: string | null
 }
 export type HubFacets = { code: [string, number][]; side: [string, number][]; cond: [string, number][] }
-export type HubLink = { label: string; href: string; count?: number }
+export type HubLink = { label: string; href: string; count?: number; note?: string }

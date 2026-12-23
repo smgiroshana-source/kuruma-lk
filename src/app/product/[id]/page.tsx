@@ -15,7 +15,7 @@ import Icon from '@/components/store/icons'
 import PartCard from '@/components/store/PartCard'
 import { StoreFooter, StoreHeader } from '@/components/store/StoreChrome'
 import { storeFont } from '@/lib/storeFont'
-import BackButton from '@/components/store/BackButton'
+import ContactBar from '@/components/store/ContactBar'
 import PhoneBar from '@/components/store/PhoneBar'
 import ReadMore from '@/components/store/ReadMore'
 import { conditionLabel, manyOf, partSide, sideClash, vehicleWord, priceLabel, shortShop } from '@/lib/partLabels'
@@ -421,22 +421,9 @@ export default async function ProductPage({ params }: Props) {
               </a>
             )}
 
-            {/* Always in reach on a phone; under the name on a computer */}
-            <div className="fixed md:static inset-x-0 bottom-0 z-20 flex flex-wrap items-center gap-2 md:gap-2.5 bg-white border-t md:border-0 border-[#E3E4E8] px-4 md:px-0 pt-[11px] md:pt-5 pb-[max(14px,env(safe-area-inset-bottom))] md:pb-1">
-              {/* A price gets its own line; without one the phone's bar is all buttons */}
-              <p className={`w-full ${price ? 'max-md:flex max-md:items-baseline max-md:gap-2' : 'max-md:hidden'}`}><span className="md:block text-[13px] text-[#565C66]">Price</span><strong className="md:block text-[17px] md:text-[23px] leading-[1.2] font-bold tracking-[-0.025em]">{price || 'Ask the shop'}</strong></p>
-              {/* Back under the thumb as well as at the top (owner, 2026-12-23) */}
-              <BackButton className="md:hidden grid place-items-center w-[52px] h-[52px] rounded-full border border-[#CFD1D7] active:bg-[#F4F4F5] shrink-0" />
-              {vendor?.phone && <a href={`tel:${vendor.phone}`} aria-label={`Call ${vendor.name}`} className="flex items-center justify-center gap-1.5 w-[52px] min-[350px]:w-[84px] h-[52px] md:w-14 md:h-14 rounded-full border border-[#CFD1D7] hover:bg-[#F4F4F5] text-[15px] font-bold shrink-0"><Icon name="phone" size={20} /><span className="max-[349px]:hidden md:hidden">Call</span></a>}
-              {waHref && <a href={waHref} target="_blank" rel="nofollow noopener" className="flex items-center justify-center gap-1.5 md:gap-2 h-[52px] md:h-14 px-2.5 md:px-[22px] flex-1 min-w-0 whitespace-nowrap rounded-full bg-[#0B7D42] hover:bg-[#096A38] text-white text-[15px] md:text-[16px] font-bold"><Icon name="chat" className="max-[374px]:hidden" /><span className="md:hidden">{price ? 'WhatsApp' : 'Ask on WhatsApp'}</span><span className="max-md:hidden">WhatsApp</span></a>}
-            </div>
+            <ContactBar phone={vendor?.phone} name={vendor?.name || 'the shop'} waHref={waHref} price={price} ask={price ? 'WhatsApp' : 'Ask on WhatsApp'} />
 
             {copy.sellerNotes && (<><h2 className={h2}>From the shop</h2><p className="whitespace-pre-line max-w-[66ch] [overflow-wrap:anywhere]">{copy.sellerNotes}</p></>)}
-
-            {copy.checks.length > 0 && (<>
-              <h2 className={h2}>Check before you buy</h2>
-              <ul>{copy.checks.map((c, i) => <li key={i} className="flex gap-2.5 py-1.5"><Icon name="tick" className="mt-px" /><span className="min-w-0">{c}</span></li>)}</ul>
-            </>)}
 
             <h2 className={h2}>Details</h2>
             <dl>

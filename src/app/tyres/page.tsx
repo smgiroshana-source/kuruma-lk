@@ -1,15 +1,15 @@
 import type { Metadata } from 'next'
-import { safeJsonLd } from '@/lib/security'
-import Link from 'next/link'
-import { createAdminClient } from '@/lib/supabase/admin'
+import PartCard from '@/components/store/PartCard'
+import { GRID } from '@/components/store/grid'
+import StoreShell, { About, H2, LinkGrid, PageTitle, PILL_LINK, STRIP } from '@/components/store/StoreShell'
+import { hubRows, loadTyres } from '@/lib/hub'
 import { SITE_URL } from '@/lib/siteUrl'
-import { tally, tyreBrandOf } from '@/lib/tyreSizes'
+import { brandSlug, tally, tyreBrandOf, tyreLabel, tyreSizeOf, tyreSizeSlug, type TyreSize } from '@/lib/tyreSizes'
 
 // Tyre hub — lists every size currently in stock, linking to /tyres/[size].
 // Sri Lankan tyre buyers search by size ("195/65R15 price in sri lanka");
 // this page + the size pages capture those queries.
 export const revalidate = 86400 // daily backstop; a stock change refreshes the hub at once (revalidateProductPage, src/lib/stock.ts)
-
 
 export const metadata: Metadata = {
   title: 'Tyre Price in Sri Lanka — All Sizes In Stock',
@@ -25,39 +25,27 @@ export const metadata: Metadata = {
 }
 
 export default async function TyresPage() {
-  const admin = createAdminClient()
-  const { data } = await (admin.from('products') as any)
-    .select('tyre_width, tyre_profile, tyre_rim, make, tyre_brand')
-    .eq('is_active', true)
-    .gt('quantity', 0)
-    .not('tyre_width', 'is', null)
-    .not('tyre_profile', 'is', null)
-    .not('tyre_rim', 'is', null)
-
-  const sizeCounts = new Map<string, number>()
-  for (const t of (data || [])) {
-    const key = `${t.tyre_width}/${t.tyre_profile}R${t.tyre_rim}`
-    sizeCounts.set(key, (sizeCounts.get(key) || 0) + 1)
+  const tyres = await loadTyres()
+  const sizes = new Map<string, { size: TyreSize; count: number }>()
+  for (const t of tyres) {
+    const size = tyreSizeOf(t), k = tyreSizeSlug(size)
+    sizes.set(k, { size, count: (sizes.get(k)?.count || 0) + 1 })
   }
-  // Group by rim for a scannable page
-  const byRim = new Map<number, Array<{ size: string; slug: string; count: number }>>()
-  for (const [size, count] of sizeCounts) {
-    const rim = parseInt(size.split('R')[1])
-    const slug = size.toLowerCase().replace('/', '-').replace('r', '-r')
-    if (!byRim.has(rim)) byRim.set(rim, [])
-    byRim.get(rim)!.push({ size, slug, count })
-  }
-  const rims = [...byRim.keys()].sort((a, b) => a - b)
-  // The brands actually in stock — the text named Michelin, which no shop had (2026-12-04)
-  const brands = tally((data || []).map((r: any) => tyreBrandOf(r))).map(([b]) => b)
-  for (const r of rims) byRim.get(r)!.sort((a, b) => a.size.localeCompare(b.size))
+  // Grouped by rim, the first number people know about their wheel
+  const rims = [...new Set([...sizes.values()].map(s => s.size.rim))].sort((a, b) => a - b).map(rim => ({
+    rim, links: [...sizes.values()].filter(s => s.size.rim === rim)
+      .sort((a, b) => a.size.width - b.size.width || a.size.profile - b.size.profile)
+      .map(s => ({ label: tyreLabel(s.size), href: `/tyres/${tyreSizeSlug(s.size)}`, count: s.count })),
+  }))
+  // A brand's page reads `make`, so only those are linked
+  const brands = tally(tyres.filter(r => r.make).map(tyreBrandOf)).map(([b, count]) => ({ label: b, href: `/${brandSlug(b)}`, count }))
 
   const jsonLd = {
     '@context': 'https://schema.org',
     '@type': 'CollectionPage',
     name: 'Tyres Sri Lanka — All Sizes',
     url: `${SITE_URL}/tyres`,
-    numberOfItems: sizeCounts.size,
+    numberOfItems: sizes.size,
     breadcrumb: {
       '@type': 'BreadcrumbList',
       itemListElement: [
@@ -68,47 +56,23 @@ export default async function TyresPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }} />
-      <div className="max-w-5xl mx-auto px-4 py-8">
-        <nav className="text-xs text-slate-400 mb-3">
-          <Link href="/" className="hover:text-orange-500">Home</Link> <span className="mx-1">›</span>
-          <span className="text-slate-600 font-semibold">Tyres</span>
-        </nav>
-        <h1 className="text-2xl sm:text-3xl font-black text-slate-900">
-          Tyres in Sri Lanka <span className="text-slate-400 font-semibold text-lg">by size</span>
-        </h1>
-        <p className="text-sm text-slate-500 mt-2 max-w-2xl">
-          {[...sizeCounts.values()].reduce((a, b) => a + b, 0)} tyres in stock across {sizeCounts.size} sizes.
-          Tyre prices move with the market daily — pick your size, then message the seller on WhatsApp for
-          <strong> today&apos;s best price</strong>.
-        </p>
+    <StoreShell jsonLd={[jsonLd]} crumbs={[{ name: 'Home', href: '/' }, { name: 'Tyres', href: '/tyres' }]}>
+      <PageTitle title="Tyres in Sri Lanka" sub={`${tyres.length} kinds of tyre in stock, in ${sizes.size} sizes`} />
+      <nav aria-label="Rim size" className={`mt-4 ${STRIP}`}>
+        {rims.map(r => <a key={r.rim} href={`#r${r.rim}`} className={PILL_LINK}>{r.rim} inch</a>)}
+      </nav>
+      {rims.map((r, i) => <LinkGrid key={r.rim} id={`r${r.rim}`} title={`${r.rim} inch`} links={r.links} className={i ? 'mt-9' : 'mt-7'} />)}
 
-        {rims.map(rim => (
-          <div key={rim} className="mt-8">
-            <h2 className="text-base font-black text-slate-700 mb-3">{rim}&quot; rim tyres</h2>
-            <div className="flex flex-wrap gap-2">
-              {byRim.get(rim)!.map(({ size, slug, count }) => (
-                <Link key={slug} href={`/tyres/${slug}`}
-                  className="bg-white border border-slate-200 hover:border-orange-400 rounded-xl px-4 py-2.5 text-sm font-bold text-slate-800 transition-colors">
-                  {size} <span className="text-slate-400 font-semibold">({count})</span>
-                </Link>
-              ))}
-            </div>
-          </div>
-        ))}
+      <section className="mt-12">
+        <h2 className={H2}>Just in</h2>
+        <div className={`mt-3.5 ${GRID}`}>{hubRows(tyres.slice(0, 20), true).map(p => <PartCard key={p.id} part={p} />)}</div>
+      </section>
 
-        <div className="mt-10 bg-white rounded-2xl border border-slate-200 p-5 sm:p-6">
-          <h2 className="text-lg font-black text-slate-900 mb-2">Buying tyres in Sri Lanka on kuruma.lk</h2>
-          <p className="text-sm text-slate-600 leading-relaxed">
-            Find your tyre size on the sidewall of your current tyre — for example <strong>195/65R15</strong> means
-            195&nbsp;mm width, 65% profile, 15&quot; rim. Choose your size above to see every tyre in stock from
-            Sri Lankan sellers{brands.length ? <> — brands in stock now: {brands.join(', ')}</> : null}.
-            Because tyre prices change with import availability and the exchange rate, sellers quote the current
-            market price on request — message them on WhatsApp with the size you need for a quick, no-obligation quote.
-          </p>
-        </div>
-      </div>
-    </div>
+      <LinkGrid title="Tyres by brand" links={brands} />
+      <div className="mt-12"><About title="Buying tyres in Sri Lanka" paragraphs={[
+        'Your size is printed on the side of your current tyre. 195/65R15 means 195 mm wide, a sidewall 65% of the width, for a 15 inch rim. Match all three numbers.',
+        'Tyre prices change with imports and the exchange rate, so the shops quote today’s price when you ask. Open a tyre and message the shop on WhatsApp. Quotes are free.',
+      ]} /></div>
+    </StoreShell>
   )
 }
