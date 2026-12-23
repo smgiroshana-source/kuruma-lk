@@ -33,6 +33,10 @@ const nextConfig: NextConfig = {
       // Tube brand DOLFINE was a misspelling of DOLFIN (owner, 2026-12-07);
       // the old brand hub was in the sitemap.
       { source: '/dolfine', destination: '/dolfin', permanent: true },
+      // Car names misspelt on 14 parts (owner, 2026-12-23); these hubs were in
+      // the sitemap.
+      { source: '/suzuki/huslter/:part*', destination: '/suzuki/hustler/:part*', permanent: true },
+      { source: '/suzuki/wagon/:part*', destination: '/suzuki/wagon-r/:part*', permanent: true },
     ]
   },
   images: {
