@@ -1,13 +1,23 @@
 import { storefrontImages } from '@/lib/damage'
-import { publicShop, withPublicShops } from '@/lib/shopName'
+import { withPublicShops } from '@/lib/shopName'
 import type { Metadata } from 'next'
 import { safeJsonLd } from '@/lib/security'
 import { notFound, permanentRedirect, redirect } from 'next/navigation'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { isUUID } from '@/lib/slug'
-import { pgSafe } from '@/lib/security'
 import { cache } from 'react'
-import ProductDetailClient from './ProductDetail'
+import PartGallery from './PartGallery'
+import CopyId from './CopyId'
+import CardImg from '@/components/CardImg'
+import ProductThumb from '@/components/ProductThumb'
+import { showsThumb } from '@/lib/showsThumb'
+import Icon from '@/components/store/icons'
+import PartCard from '@/components/store/PartCard'
+import { SearchForm, StoreFooter, StoreHeader } from '@/components/store/StoreChrome'
+import { storeFont } from '@/lib/storeFont'
+import { conditionLabel, manyOf, partSide, sideClash, vehicleWord, priceLabel, shortShop } from '@/lib/partLabels'
+import { relatedParts, type RelatedParts } from '@/lib/relatedParts'
+import { toWhatsAppNumber } from '@/lib/constants'
 import { SITE_URL } from '@/lib/siteUrl'
 import { describeProduct } from '@/lib/productDescription'
 import { partPageOf } from '@/lib/partPages'
@@ -236,17 +246,11 @@ export default async function ProductPage({ params }: Props) {
     if (to) redirect(`${to}?sold=${encodeURIComponent(String(product.sku || ''))}`)
   }
 
-  // Related parts, read here so the cached page carries everything the
-  // browser shows — the page used to fetch /api/products/[id] after loading
-  // (an uncached function call on every view, and a blank gallery for Google).
-  const { data: related } = await admin
-    .from('products')
-    .select('id, name, price, show_price, category, condition, make, model, slug, images:product_images(url, sort_order, is_damage, damage_resolved_at)')
-    .eq('is_active', true)
-    .neq('id', product.id)
-    .or(`vendor_id.eq.${product.vendor_id},category.eq."${pgSafe(product.category)}"`)
-    .gt('quantity', 0)
-    .limit(8)
+  // What to offer next (src/lib/relatedParts.ts). If the lookup fails, the
+  // page still shows the part.
+  let related: RelatedParts = { twin: null, same: [], car: [] }
+  try { related = await relatedParts(admin, product) } catch (e) { console.error('related parts', e) }
+
   // Pieces taken off this part, or the part this piece came off (2026-12-05):
   // a bumper still called "Complete" whose lights were sold separately must
   // say so to the buyer. From "Remove a piece" (product_part_outs).
@@ -271,11 +275,9 @@ export default async function ProductPage({ params }: Props) {
       ? { name: (fromRow as any).name, sku: (fromRow as any).sku, href: `/product/${(fromRow as any).slug || (fromRow as any).id}` }
       : null,
   }
-  const initialProduct = { ...product, images: storefrontImages(product.images as any[]).all, pieces }
 
   const jsonLd = await getProductJsonLd(id)
 
-  const vehicle = [product.make, product.model, product.year].filter(Boolean).join(' ')
   const tyreSize = product.tyre_width && product.tyre_profile && product.tyre_rim
     ? `${product.tyre_width}/${product.tyre_profile}R${product.tyre_rim}` : ''
 
@@ -285,17 +287,19 @@ export default async function ProductPage({ params }: Props) {
   const toSlug = (s: string) => s.trim().toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '').replace(/^-+|-+$/g, '')
   const tyreSizeSlug = tyreSize ? `${product.tyre_width}-${product.tyre_profile}-r${product.tyre_rim}` : ''
   const isTyre = !!tyreSize
+  const make = vehicleWord(product.make, product.name), model = vehicleWord(product.model, product.name)
+  const kindLabel = isTyre ? '' : partPageOf(product.name, product.category)?.label || ''   // "Headlight"
   const crumbs: Array<{ name: string; href: string }> = [{ name: 'Home', href: '/' }]
   if (isTyre) {
     crumbs.push({ name: 'Tyres', href: '/tyres' })
     crumbs.push({ name: `${tyreSize} Tyres`, href: `/tyres/${tyreSizeSlug}` })
   } else if (product.make) {
-    crumbs.push({ name: `${product.make} Parts`, href: `/${toSlug(product.make)}` })
+    crumbs.push({ name: `${make} Parts`, href: `/${toSlug(product.make)}` })
     if (product.model) {
-      crumbs.push({ name: `${product.model} Parts`, href: `/${toSlug(product.make)}/${toSlug(product.model)}` })
+      crumbs.push({ name: `${model} Parts`, href: `/${toSlug(product.make)}/${toSlug(product.model)}` })
       // Its car + part-type page (2026-11-29) — /suzuki/wagon-r/front-bumper
       const part = partPageOf(product.name, product.category)
-      if (part) crumbs.push({ name: `${product.model} ${part.label}`, href: `/${toSlug(product.make)}/${toSlug(product.model)}/${part.slug}` })
+      if (part) crumbs.push({ name: `${model} ${part.label}`, href: `/${toSlug(product.make)}/${toSlug(product.model)}/${part.slug}` })
     }
   }
   const breadcrumbJsonLd = {
@@ -306,124 +310,164 @@ export default async function ProductPage({ params }: Props) {
       { '@type': 'ListItem', position: crumbs.length + 1, name: product.name },
     ],
   }
-  const vendorName = (product.vendor as any)?.name || ''
-  const vendorLocation = (product.vendor as any)?.location || ''
-  const copy = describeProduct(product as any, product.vendor as any)
-  const specs: Array<[string, string]> = ([
-    ['Part ID', product.sku],
-    ['Condition', product.condition],
-    ['Make', product.make],
-    ['Model', [product.model, product.model_code ? `(${product.model_code})` : ''].filter(Boolean).join(' ')],
+  const vendor = product.vendor as any
+  const copy = describeProduct(product as any, vendor)
+  const photos = storefrontImages(product.images as any[]).all
+  const price = priceLabel(product)
+  const condition = conditionLabel(product.condition)
+  const side = partSide(product.name, product.side)
+  const sideText = side === 'left' ? 'Left side' : side === 'right' ? 'Right side' : ''
+  const url = `${SITE_URL}/product/${product.slug || product.id}`
+  const qty = Number(product.quantity) || 0
+  const car = [make, model].filter(Boolean).join(' ')
+
+  // Each fact once: the part ID, condition, side and stock are above the
+  // details already, so only the condition and side are repeated here.
+  const details: Array<[string, any]> = ([
+    // `make` holds the brand on a tyre; a wheel for a car has a model too
+    [isTyre && !product.model ? 'Brand' : 'Fits', car],
+    ['Model code', copy.code],
     ['Year', product.year],
-    (product as any).side ? ['Side', (product as any).side] : null,
-    (product as any).color ? ['Colour', (product as any).color] : null,
-    (product as any).oem_code ? ['Part number', (product as any).oem_code] : null,
+    ['Tyre size', tyreSize],
+    ['Side', sideText || (sideClash(product.name, product.side) ? 'Ask the shop' : product.side)],
+    ['Colour', product.color],
+    ['Part number', product.oem_code],
+    ['Condition', condition],
+    ['Made in', product.origin_country],
     ['Category', product.category],
-    tyreSize ? ['Tyre size', tyreSize] : null,
-    product.origin_country ? ['Origin', product.origin_country] : null,
-    ['Availability', Number(product.quantity) > 0 ? `In stock (${product.quantity})` : 'Sold out'],
-    vendorName ? ['Seller', [vendorName, vendorLocation].filter(Boolean).join(', ')] : null,
-  ].filter(Boolean) as Array<[string, any]>).filter(([, v]) => v)
+  ] as Array<[string, any]>).filter(([, v]) => v)
+
+  // Everything the shop needs to answer, already typed
+  const wa = toWhatsAppNumber(vendor?.whatsapp || vendor?.phone)
+  const waHref = wa ? `https://wa.me/${wa}?text=${encodeURIComponent(
+    `Hi, is this still available?\n\n*${product.name}*\nPart ID ${product.sku}\n${price ? `Listed at ${price}\n` : ''}${url}${price ? '' : `\n\nWhat is today's price?`}`)}` : ''
+
+  const h2 = 'text-[19px] md:text-[21px] font-bold tracking-[-0.035em] mt-8 mb-2.5'
+  const row = (title: string, items: any[], href?: string) => items.length > 0 && (
+    <section className="px-5 md:px-0">
+      <div className="flex items-baseline justify-between gap-4 mt-9 mb-3">
+        <h2 className="text-[19px] md:text-[22px] font-bold tracking-[-0.035em]">{title}</h2>
+        {href && <a href={href} className="shrink-0 py-2 text-[14px] font-semibold underline underline-offset-[3px]">See all</a>}
+      </div>
+      <div className="flex gap-3 md:gap-[18px] overflow-x-auto snap-x scrollbar-none -mx-5 px-5 scroll-px-5 md:mx-0 md:px-0 md:scroll-px-0 pb-2">
+        {items.map(p => <div key={p.id} className="shrink-0 w-[156px] md:w-[200px] snap-start"><PartCard part={p} /></div>)}
+      </div>
+    </section>
+  )
+  const hub = crumbs[crumbs.length - 1].href
 
   return (
-    <>
-      {jsonLd && (
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }}
-        />
-      )}
+    // data-tap-*: WhatsApp / Call taps counted for the shop (ContactTapTracker)
+    <div className={`${storeFont.className} bg-white text-[#0F1115] text-[15px] leading-[1.45] tracking-[-0.01em] pb-[84px] md:pb-0`}
+      data-tap-vendor={vendor?.id || undefined} data-tap-product={product.id} data-tap-source="product">
+      {jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }} />}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbJsonLd) }} />
 
-      {/* Breadcrumb trail — visible internal links to the hub pages */}
-      <nav className="max-w-5xl mx-auto px-4 pt-4 text-xs text-slate-400" aria-label="Breadcrumb">
-        {crumbs.map((c, i) => (
-          <span key={c.href}>
-            {i > 0 && <span className="mx-1">›</span>}
-            <a href={c.href} className="hover:text-orange-500">{c.name}</a>
-          </span>
-        ))}
-        <span className="mx-1">›</span>
-        <span className="text-slate-600 font-semibold">{product.name}</span>
-      </nav>
+      <StoreHeader className="hidden md:block" />
 
-      <ProductDetailClient initial={{ product: initialProduct, related: related || [] }} />
+      <main className="max-w-[1240px] mx-auto md:px-6 md:pt-3 pb-12">
+        <div className="md:grid md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] md:gap-10 lg:gap-12 md:items-start">
+          <PartGallery part={{ id: product.id, name: product.name, url }} photos={photos.map((p: any) => ({ id: p.id, url: p.url, is_damage: p.is_damage }))} damageText={copy.damage || ''}>
+            {showsThumb(product)
+              ? <ProductThumb product={product} variant="card" className="w-full aspect-square md:aspect-[4/3]" />
+              : <div className="h-[calc(75vw+24px)] max-h-[70vh] md:h-auto md:aspect-[4/3] grid place-content-center justify-items-center gap-2 text-[#565C66] pb-6">
+                  <Icon name="photo" size={40} /><p>No photo yet. Ask the shop to send one.</p>
+                </div>}
+          </PartGallery>
 
-      {/* Server-rendered part details — substantive, unique, crawlable content
-          on every listing (Search Console flagged the client-rendered pages as
-          thin). Real information for buyers, not filler. */}
-      <section className="max-w-5xl mx-auto px-4 pb-10">
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6">
-          <h2 className="text-lg font-black text-slate-900 mb-4">Part Details — {product.name}</h2>
-          <dl className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-3 text-sm mb-5">
-            {specs.map(([label, value]) => (
-              <div key={label}>
-                <dt className="text-[11px] font-bold text-slate-400 uppercase tracking-wide">{label}</dt>
-                <dd className="font-semibold text-slate-800 mt-0.5">{String(value)}</dd>
+          {/* On a phone the details slide up over the photo's bottom edge */}
+          <div className="relative -mt-6 md:mt-0 rounded-t-[24px] md:rounded-none bg-white px-5 md:px-0 pt-[22px] md:pt-0">
+            <ul className="flex flex-wrap gap-1.5 text-[13px] font-semibold">
+              {condition && <li className={`rounded-full px-3 py-1 ${condition === 'Damaged' ? 'bg-[#FFD84D]' : 'bg-[#F4F4F5]'}`}>{condition}</li>}
+              {sideText && <li className="rounded-full px-3 py-1 bg-[#F4F4F5]">{sideText}</li>}
+              <li className="rounded-full px-3 py-1 bg-[#F4F4F5]">{qty > 0 ? `${qty.toLocaleString()} in stock` : 'Sold out'}</li>
+            </ul>
+            <h1 className="mt-3 text-[25px] md:text-[34px] leading-[1.14] font-bold tracking-[-0.037em] [overflow-wrap:anywhere]">{product.name}</h1>
+            <p className="mt-1 flex items-center text-[#565C66]">Part ID {product.sku}<CopyId id={String(product.sku)} /></p>
+
+            {copy.damage && (
+              <p className="mt-1 mb-3 flex gap-2.5 rounded-[16px] bg-[#FFF4CC] px-4 py-3"><Icon name="alert" className="mt-px" /><span><strong className="font-semibold">Damage noted by the shop:</strong> {copy.damage}</span></p>
+            )}
+
+            {/* Pieces taken off this part / the part this came off (2026-12-05) */}
+            {pieces.removed.length > 0 && (
+              <div className="mt-1 mb-3 rounded-[16px] bg-[#FFF4CC] px-4 py-3.5">
+                <h2 className="flex gap-2.5 font-semibold"><Icon name="alert" className="mt-px" />Not included: already taken off this part</h2>
+                <p className="mt-1 text-[14px]">Some photos may be from before these pieces were removed.</p>
+                <ul className="mt-2 space-y-1.5">
+                  {pieces.removed.map((r, i) => (
+                    <li key={i}>
+                      {r.href ? <a href={r.href} className="font-semibold underline underline-offset-[3px]">{r.name}</a> : <span className="font-semibold">{r.name}</span>}
+                      {r.quantity > 1 && ` ×${r.quantity}`}
+                      {(r.sku || r.inStock || r.sold) && <span className="block text-[13px] text-[#565C66]">{[r.sku && `Part ID ${r.sku}`, r.inStock ? 'in stock, sold separately' : r.sold ? 'sold' : ''].filter(Boolean).join(', ')}</span>}
+                    </li>
+                  ))}
+                </ul>
               </div>
-            ))}
-          </dl>
-          {/* Written description (2026-10-25): facts on record + honest advice
-              for the part type — src/lib/productDescription.ts */}
-          {(product.vendor as any)?.slug && (
-            <p className="text-sm text-slate-600 mb-5">
-              Sold by <a href={`/shop/${(product.vendor as any).slug}`} className="font-bold text-orange-600 hover:text-orange-700">{vendorName}</a>
-              {vendorLocation ? `, ${vendorLocation}` : ''} — see the shop&apos;s address, phone and everything else in stock.
-            </p>
-          )}
-          <h3 className="text-base font-black text-slate-900 mb-2">About this part</h3>
-          <div className="space-y-2.5 text-sm text-slate-700 leading-relaxed">
-            {copy.paragraphs.map((t, i) => <p key={i}>{t}</p>)}
-          </div>
-          {copy.damage && (
-            <p className="mt-3 text-sm font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">⚠ Damage noted by the seller: {copy.damage}</p>
-          )}
-          {copy.checks.length > 0 && (
-            <div className="mt-4">
-              <h3 className="text-sm font-black text-slate-900 mb-1.5">Before you buy, check that</h3>
-              <ul className="list-disc pl-5 space-y-1 text-sm text-slate-700">
-                {copy.checks.map((c, i) => <li key={i}>{c}</li>)}
-              </ul>
+            )}
+            {pieces.from && (
+              <p className="mt-1 mb-3 rounded-[16px] bg-[#F4F4F5] px-4 py-3">Taken off <a href={pieces.from.href} className="font-semibold underline underline-offset-[3px]">{pieces.from.name}</a>, part ID {pieces.from.sku}</p>
+            )}
+
+            {related.twin && side && (
+              <a href={`/product/${related.twin.slug || related.twin.id}`} className="mt-1 flex items-center gap-3 rounded-[18px] bg-[#F4F4F5] p-2.5 pr-4 hover:bg-[#ECEDEF]">
+                {storefrontImages(related.twin.images).cover && <CardImg url={storefrontImages(related.twin.images).cover!.url} alt="" className="w-14 h-14 rounded-[12px] object-cover shrink-0" />}
+                <span className="flex-1 min-w-0 pl-0.5"><strong className="block font-semibold">{side === 'left' ? 'Right' : 'Left'} side is in stock too</strong>
+                  <span className="block text-[13px] text-[#565C66]">{[`Part ID ${related.twin.sku}`, conditionLabel(related.twin.condition) !== condition ? conditionLabel(related.twin.condition) : '', related.twin.vendor_id !== product.vendor_id ? shortShop(related.twin.vendor?.name) : ''].filter(Boolean).join(', ')}</span></span>
+                <Icon name="next" size={18} />
+              </a>
+            )}
+
+            {/* Always in reach on a phone; under the name on a computer */}
+            <div className="fixed md:static inset-x-0 bottom-0 z-20 flex md:flex-wrap items-center gap-2.5 bg-white border-t md:border-0 border-[#E3E4E8] px-4 md:px-0 pt-[11px] md:pt-5 pb-[max(14px,env(safe-area-inset-bottom))] md:pb-1">
+              <p className="flex-1 md:flex-none md:w-full min-w-0"><span className="block text-[13px] text-[#565C66]">Price</span><strong className="block text-[17px] md:text-[23px] leading-[1.2] font-bold tracking-[-0.025em]">{price || 'Ask the shop'}</strong></p>
+              {vendor?.phone && <a href={`tel:${vendor.phone}`} aria-label={`Call ${vendor.name}`} className="grid place-items-center w-[52px] h-[52px] md:w-14 md:h-14 rounded-full border border-[#CFD1D7] hover:bg-[#F4F4F5] shrink-0"><Icon name="phone" size={21} /></a>}
+              {waHref && <a href={waHref} target="_blank" rel="nofollow noopener" className="flex items-center justify-center gap-2 h-[52px] md:h-14 px-[22px] md:flex-1 rounded-full bg-[#0B7D42] hover:bg-[#096A38] text-white md:text-[16px] font-bold"><Icon name="chat" />WhatsApp</a>}
             </div>
-          )}
-          {copy.sellerNotes && (
-            <div className="mt-4">
-              <h3 className="text-sm font-black text-slate-900 mb-1.5">Seller&apos;s notes</h3>
-              <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-line">{copy.sellerNotes}</p>
-            </div>
-          )}
-          {/* Hub links — flow link equity both ways between products and hubs */}
-          <div className="flex flex-wrap gap-2 mt-4">
-            {isTyre && (
-              <a href={`/tyres/${tyreSizeSlug}`} className="text-xs font-bold text-orange-600 bg-orange-50 border border-orange-200 rounded-full px-3 py-1.5 hover:bg-orange-100">
-                More {tyreSize} tyres →
-              </a>
-            )}
-            {!isTyre && product.make && product.model && (
-              <a href={`/${toSlug(product.make)}/${toSlug(product.model)}`} className="text-xs font-bold text-orange-600 bg-orange-50 border border-orange-200 rounded-full px-3 py-1.5 hover:bg-orange-100">
-                More {product.make} {product.model} parts →
-              </a>
-            )}
-            {!isTyre && product.make && (
-              <a href={`/${toSlug(product.make)}`} className="text-xs font-bold text-slate-600 bg-slate-50 border border-slate-200 rounded-full px-3 py-1.5 hover:bg-slate-100">
-                All {product.make} parts →
-              </a>
-            )}
-            {isTyre && (
-              <a href="/tyres" className="text-xs font-bold text-slate-600 bg-slate-50 border border-slate-200 rounded-full px-3 py-1.5 hover:bg-slate-100">
-                All tyre sizes →
+
+            {copy.sellerNotes && (<><h2 className={h2}>From the shop</h2><p className="whitespace-pre-line max-w-[66ch] [overflow-wrap:anywhere]">{copy.sellerNotes}</p></>)}
+
+            {copy.checks.length > 0 && (<>
+              <h2 className={h2}>Check before you buy</h2>
+              <ul>{copy.checks.map((c, i) => <li key={i} className="flex gap-2.5 py-1.5"><Icon name="tick" className="mt-px" /><span className="min-w-0">{c}</span></li>)}</ul>
+            </>)}
+
+            <h2 className={h2}>Details</h2>
+            <dl>
+              {details.map(([k, v]) => (
+                <div key={k} className="flex justify-between gap-5 py-3 border-b border-[#E3E4E8] last:border-0"><dt className="text-[#565C66] shrink-0">{k}</dt><dd className="font-semibold text-right min-w-0 [overflow-wrap:anywhere]">{String(v)}</dd></div>
+              ))}
+            </dl>
+
+            {/* Written from the facts on record (src/lib/productDescription.ts) */}
+            <h2 className={h2}>About this part</h2>
+            <div className="space-y-2.5 max-w-[66ch] text-[#33373E]">{copy.paragraphs.map((t, i) => <p key={i}>{t}</p>)}</div>
+
+            {vendor && (
+              <a href={vendor.slug ? `/shop/${vendor.slug}` : '/?tab=shops'} className="mt-7 flex items-center gap-3 border-y border-[#E3E4E8] py-4 hover:bg-[#FAFAFA]">
+                <span aria-hidden="true" className="grid place-items-center w-[46px] h-[46px] rounded-full bg-[#0F1115] text-white text-[18px] font-bold shrink-0">{String(vendor.name || '?').charAt(0)}</span>
+                <span className="flex-1 min-w-0"><strong className="block font-semibold">{vendor.name}</strong><span className="block text-[13px] text-[#565C66]">{vendor.location ? `${vendor.location}. ` : ''}Address and all their parts</span></span>
+                <Icon name="next" size={18} />
               </a>
             )}
           </div>
         </div>
-      </section>
 
-      {/* Footer last — after the description (it used to close the client
-          part above, so the description sat below it) */}
-      <footer className="bg-slate-900 text-slate-400 text-xs py-6 text-center pb-24 md:pb-6">
-        <p className="font-bold text-white text-sm mb-0.5">kuruma.lk</p>
-        <p>Sri Lanka&apos;s Auto Parts Marketplace</p>
-      </footer>
-    </>
+        {row(kindLabel ? `More ${model || make} ${manyOf(kindLabel)}` : isTyre && !product.model ? `More ${tyreSize} tyres` : 'More in this size', related.same, kindLabel || isTyre ? hub : undefined)}
+        {row(`More for ${model || make}`, related.car, product.make && product.model ? `/${toSlug(product.make)}/${toSlug(product.model)}` : product.make ? `/${toSlug(product.make)}` : undefined)}
+
+        <SearchForm className="md:hidden mx-5 mt-9" />
+
+        {/* Links up to the car, make and tyre-size pages, for people and Google */}
+        <nav aria-label="Breadcrumb" className="px-5 md:px-0 mt-8 text-[14px] text-[#565C66]">
+          <ol className="flex flex-wrap items-center gap-x-1.5">
+            {crumbs.map(c => <li key={c.href} className="flex items-center gap-1.5"><a href={c.href} className="py-2 hover:underline underline-offset-[3px]">{c.name}</a><Icon name="next" size={12} /></li>)}
+            <li aria-current="page" className="py-2 text-[#0F1115] font-medium">{product.name}</li>
+          </ol>
+        </nav>
+      </main>
+
+      <StoreFooter />
+    </div>
   )
 }

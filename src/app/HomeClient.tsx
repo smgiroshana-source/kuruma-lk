@@ -116,6 +116,16 @@ export default function HomePage({ initialProducts, initialVendors, initialSynon
 
   const handleSearch = useCallback((q: string) => { setSearch(q); setSearchDisplay(q) }, [])
   const handleSearchClear = useCallback(() => { setSearch(''); setSearchDisplay('') }, [])
+  // Links from other pages: /?search=vezel+door, /?saved=1, /?tab=shops
+  // (part page header, 2026-12-23; Google's search box uses ?search= too).
+  // Read in the browser, so the home page itself stays cached.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search)
+    const s = (q.get('search') || '').trim().slice(0, 100)
+    if (s) handleSearch(s)
+    if (q.get('saved')) setWishlistOpen(true)
+    if (q.get('tab') === 'shops') setActiveTab('shops')
+  }, [handleSearch])
 
   // The full catalogue (5.5 MB, ~400 KB compressed) used to download on EVERY
   // visit, in the background, even for someone who looked at the first row and

@@ -1,9 +1,11 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { usePathname } from 'next/navigation'
 
 export default function ScrollToTop() {
   const [visible, setVisible] = useState(false)
+  const pathname = usePathname()
 
   useEffect(() => {
     const onScroll = () => {
@@ -29,6 +31,9 @@ export default function ScrollToTop() {
   const scrollToTop = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
+
+  // On a part page it sat on top of the WhatsApp button (2026-12-23)
+  if (pathname?.startsWith('/product/')) return null
 
   return (
     <button

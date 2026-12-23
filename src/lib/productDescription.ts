@@ -11,6 +11,7 @@
 // fitment the data doesn't state. The seller's own text stays and is shown
 // as "Seller's notes".
 import { damageNotes } from './damage'
+import { sideClash } from './partLabels'
 
 export type DescribedProduct = {
   name: string
@@ -40,6 +41,7 @@ export type ProductCopy = {
   checks: string[]           // "Before you buy"
   sellerNotes: string        // the seller's own text, damage lines removed
   damage: string | null      // the newest open damage note, if any
+  code: string               // model code safe to state ('' when it clashes with the name)
 }
 
 const clean = (s: unknown) => String(s ?? '').replace(/\s+/g, ' ').replace(/,(\S)/g, ', $1').trim()
@@ -104,7 +106,9 @@ export function describeProduct(p: DescribedProduct, seller?: { name?: string | 
   let cond = conditionPhrase(clean(p.condition))
   // A new tyre is just new — "a maker other than the original manufacturer" is a parts idea
   if (tyreRow && cond.short === 'Brand-new') cond = { short: 'Brand-new', long: 'It is brand new.' }
-  const side = clean(p.side), colour = titleCase(clean(p.color)), oem = clean(p.oem_code), sku = clean(p.sku)
+  // Name and record disagree on left / right: state neither, ask the buyer to check
+  const unsureSide = sideClash(p.name, p.side)
+  const side = unsureSide ? '' : clean(p.side), colour = titleCase(clean(p.color)), oem = clean(p.oem_code), sku = clean(p.sku)
   const origin = clean(p.origin_country), category = clean(p.category)
   const qty = Number(p.quantity) || 0
   const tyre = p.tyre_width && p.tyre_profile && p.tyre_rim ? { w: Number(p.tyre_width), p: Number(p.tyre_profile), r: Number(p.tyre_rim) } : null
@@ -168,6 +172,7 @@ export function describeProduct(p: DescribedProduct, seller?: { name?: string | 
   const checks = [
     tyre ? `Size ${tyreSize} matches your current tyres` : code ? `Your vehicle's model code is ${code}` : vehicle ? `It suits your generation of ${vehicle} — confirm the model code with the seller` : '',
     side ? (isLeftRight(side) ? `You need the ${sideLabel(side)}` : `It is the ${sideLabel(side)} one you need`) : '',
+    unsureSide ? 'The shop has confirmed which side it is, left or right' : '',
     oem ? `The part number matches ${oem}` : '',
     category === 'Body Parts' ? 'You have allowed for paint matching' : '',
     damage ? `You have read the damage note: "${damage}"` : '',
@@ -181,5 +186,5 @@ export function describeProduct(p: DescribedProduct, seller?: { name?: string | 
     priced ? `Price ${price}.` : 'Ask for today\'s price.',
   ].filter(Boolean).join(' ').slice(0, 300)
 
-  return { summary, paragraphs: paragraphs.filter(Boolean), checks, sellerNotes: own, damage }
+  return { summary, paragraphs: paragraphs.filter(Boolean), checks, sellerNotes: own, damage, code: tyre ? '' : code }
 }
