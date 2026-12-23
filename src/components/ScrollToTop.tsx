@@ -9,7 +9,8 @@ export default function ScrollToTop() {
 
   useEffect(() => {
     const onScroll = () => {
-      setVisible(window.scrollY > 300)
+      // Not on the new storefront pages: their bar stays on screen (2026-12-23)
+      setVisible(window.scrollY > 300 && !document.getElementById('phone-bar'))
     }
     window.addEventListener('scroll', onScroll, { passive: true })
     return () => window.removeEventListener('scroll', onScroll)

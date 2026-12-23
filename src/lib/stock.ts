@@ -19,11 +19,13 @@ export async function revalidateProductPage(admin: SupabaseClient, productId: st
     // page directly. Marking a page stale is free; it re-renders on its next visit.
     const toSlug = (v: string) => v.trim().toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '').replace(/^-+|-+$/g, '')
     if (data?.make) {
-      revalidatePath(`/${toSlug(data.make)}`)
+      // …and the full list behind each of them (/api/store/car, 2026-12-23)
+      const both = (path: string) => { revalidatePath(path); revalidatePath(`/api/store/car${path}`) }
+      both(`/${toSlug(data.make)}`)
       if (data.model) {
-        revalidatePath(`/${toSlug(data.make)}/${toSlug(data.model)}`)
+        both(`/${toSlug(data.make)}/${toSlug(data.model)}`)
         const part = partPageOf(data.name, data.category)
-        if (part) revalidatePath(`/${toSlug(data.make)}/${toSlug(data.model)}/${part.slug}`)
+        if (part) both(`/${toSlug(data.make)}/${toSlug(data.model)}/${part.slug}`)
       }
     }
     if (data?.tyre_width && data.tyre_profile && data.tyre_rim) {

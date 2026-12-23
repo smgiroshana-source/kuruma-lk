@@ -26,45 +26,60 @@ const TYPES: [string, RegExp][] = [
   ['Brake accumulator', /accumulat[oe]r/],
   ['ABS actuator', /\babs\b/],
   ['Brake booster / master', /booster|master\s*(cyl|pump)|brake\s*master/],
-  ['Brake caliper', /caliper/],
+  ['Brake caliper', /call?iper/],
   ['Brake pads / discs', /brake\s*pad|\bpads?\b|disc\b|rotor/],
+  ['Wiper', /washer\s*fluid/],                       // the washer tank, not a fluid
   ['Engine / CVT oil & fluids', /\boil\b|coolant|fluid|\batf\b|lubric/],
   ['Filter', /filter/],
   ['Spark plug / coil', /spark\s*plug|ignition\s*coil|\bcoil\b/],
-  ['Radiator grill', /grill|grille/],
+  // "Shell" is the front grill here, not a car's body ("Shell (Radiator Grill)").
+  // Until 2026-12-23 it was read as a half cut: 200 grills, not one half cut.
+  ['Garnish / panel', /shell\s+(chrome\s+|nickel\s+|inner\s+)*(garnish|strip)/],
+  ['Indicator / other lamp', /shell\s+(light|lamp)/],
+  ['Radiator grill', /grille?|\bshell\b(?!\s*bracket)/],
   ['Headlamp', /head\s*(lamp|light)|\bh\/?l\b/],
   ['Tail lamp', /tail\s*(lamp|light)|stop\s*lamp|rear\s*(lamp|light)|\bt\/?l\b/],
   ['Fog lamp', /fog/],
   ['Daylight lamp', /daylight|\bdrl\b/],
-  ['Body shell / half cut', /\bshell\b|half\s*cut|chassis|\bfloor\b/],
+  ['Body shell / half cut', /half\s*cut|body\s*(shell|cut)/],
+  ['Nose cut', /nose\s*cut/],
+  ['Chassis end', /chassis/],
+  ['Inner guard / splash', /floor.*(under|splash)/],
+  ['Floor panel', /\bfloor\b/],
   ['Inner guard / splash', /inner\s*guard|\bguard\b|liner|splash/],
   ['Bumper retainer / reinforcement', /retainer|reinforcement|bracket/],
   ['Side skirt', /skirt/],
   ['Cowl', /cowl/],
+  ['Dicky shock / damper', /(tail\s*gate|back\s*door|dick(y|ey)).*(shock|damper)/],
   ['Tailgate / boot', /tail\s*gate|back\s*door|dick(y|ey)|boot\s*lid|\bboot\b|trunk/],
   ['Front bumper', /front\s*(bumper|buffer)|(bumper|buffer).*front/],
   ['Rear bumper', /rear\s*(bumper|buffer)|(bumper|buffer).*rear/],
   ['Bumper', /bumper|buffer/],
+  ['Indicator / other lamp', /hood\s*(light|lamp)/],
   ['Bonnet', /bonnet|\bhood\b/],
   ['Fender', /fender|mud\s*guard/],
+  ['Side mirror', /mirror/],                         // before Door: "Front Door Side Mirror"
   ['Door', /\bdoor\b/],
-  ['Side mirror', /mirror/],
   ['Windscreen / glass', /wind\s*(screen|shield)|glass/],
   ['Shock absorber / strut', /shock|strut|absorber/],
   ['Hub / bearing', /\bhub\b|bearing/],
+  ['Wiper', /wiper\s*arm/],
+  ['Engine bed', /engine\s*bed(?!.*(arm|link|bar|mount|shock))/],
   ['Suspension arm / link', /\barm\b|\blink\b|knuck[el]+|stabil|balance\s*bar|\bbush\b|spring/],
   ['Propeller shaft', /propeller/],
   ['Drive shaft / axle', /drive\s*shaft|\baxle\b|\baxel\b|cv\s*joint/],
   ['Intercooler / oil cooler', /cooler/],
   ['Fuse box / wiring', /fuse|harness|wiring|\bwire\b/],
-  ['Steering', /steering|rack/],
+  ['ECU / control unit', /\becu\b|computer|control\s*unit/],   // before Steering and Engine: "Engine Control Unit"
+  ['Steering', /steering|\brack\b/],
   ['Alternator', /alternator|dynamo/],
   ['Starter motor', /starter|self\s*motor/],
   ['A/C compressor', /compressor/],
   ['Condenser', /condens[eo]r/],
   ['Blower', /blower/],
-  ['Radiator', /radiator/],
   ['Cooling fan', /\bfan\b/],
+  ['Radiator panel', /radiator.*(panel|support)/],
+  ['Radiator', /radiator/],
   ['Engine mount', /mount|cushion/],
   ['Engine', /\bengine\b/],
   ['Gearbox / CVT', /gear\s*box|transmission|\bcvt\b|\bauto\s*box\b/],
@@ -76,6 +91,7 @@ const TYPES: [string, RegExp][] = [
   ['Meter cluster', /meter|cluster|speedo/],
   ['Audio / display', /audio|stereo|display|navi|\bscreen\b|camera/],
   ['Airbag', /air\s*bag|srs/],
+  ['Seat belt', /seat\s*belt/],
   ['Seat', /\bseat\b/],
   ['Dashboard', /dash\s*board|\bdash\b/],
   ['Window regulator', /regulator|power\s*window/],
@@ -90,13 +106,16 @@ const TYPES: [string, RegExp][] = [
   ['Tyre / tube', /tyre|tire|\btube\b/],
   ['12V battery', /battery|\bbatt\b/],
   ['Horn', /horn/],
-  ['Belt', /belt/],
+  ['Belt', /\bbelts?\b/],                              // not "Belta"
   ['Hose / pipe', /hose|pipe/],
 ]
 
 export function partType(name: string, category?: string | null): string {
   const n = ` ${String(name || '').toLowerCase().replace(/[_\-]+/g, ' ')} `
-  for (const [type, re] of TYPES) if (re.test(n)) return type
+  // What comes before "with" is the part: "Bonnet with Shell" is a bonnet,
+  // "Radiator Fan with Guard" a fan
+  const main = n.split(/\swith\s/)[0] + ' '
+  for (const s of main === n + ' ' ? [n] : [main, n]) for (const [type, re] of TYPES) if (re.test(s)) return type
   return category && category !== 'Other' ? `Other ${category.toLowerCase()}` : 'Other'
 }
 

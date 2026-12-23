@@ -8,6 +8,7 @@ import PartCard from '@/components/store/PartCard'
 import Icon, { type IconName } from '@/components/store/icons'
 import { Logo, StoreFooter } from '@/components/store/StoreChrome'
 import { useSavedIds } from '@/components/store/SaveButton'
+import Pick from '@/components/store/Pick'
 import SearchPanel, { RecentSearches } from '@/components/store/SearchPanel'
 import { AskShops, GRID, SavedView, ShopContact, ShopsView, type Shop } from '@/components/store/ShopViews'
 import { conditionLabel, manyOf, priceLabel } from '@/lib/partLabels'
@@ -37,20 +38,6 @@ const tally = (docs: Doc<Row>[], f: (d: Doc<Row>) => string) => {
   return [...m].sort((a, b) => b[1] - a[1])
 }
 const niceMake = (m: string) => m.length <= 3 ? m : m.split(' ').map(w => w[0] + w.slice(1).toLowerCase()).join(' ')
-
-function Pick({ label, value, options, onChange }: { label: string; value: string; options: [string, string, number?][]; onChange: (v: string) => void }) {
-  if (options.length < 2 && !value) return null
-  return (
-    <span className={`relative shrink-0 inline-flex items-center h-[42px] rounded-full text-[14px] font-medium focus-within:ring-2 focus-within:ring-[#0F1115] ${value ? 'bg-[#0F1115] text-white' : 'bg-white'}`}>
-      <span className="pl-4 pr-9 whitespace-nowrap" aria-hidden="true">{value ? options.find(o => o[0] === value)?.[1] || value : label}</span>
-      <Icon name="down" size={15} className="absolute right-3.5 pointer-events-none" />
-      <select aria-label={label} value={value} onChange={e => onChange(e.target.value)} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer text-[16px] text-[#0F1115]">
-        <option value="">{label === 'Sort' ? 'Best match' : `Any ${label.toLowerCase()}`}</option>
-        {options.map(([v, l, n]) => <option key={v} value={v}>{n ? `${l} (${num(n)})` : l}</option>)}
-      </select>
-    </span>
-  )
-}
 
 export default function HomePage({ initialProducts, shops, synonyms }: { initialProducts: Row[]; shops: Shop[]; synonyms: string[][] }) {
   const { user, role, isAdmin, signOut } = useAuth()
@@ -229,7 +216,7 @@ export default function HomePage({ initialProducts, shops, synonyms }: { initial
         <Pick label="Make" value={nav.make} onChange={make => filter({ make })} options={tally(narrow(base, nav, shopId, 'make'), makeOf).map(([m, n]) => [m, niceMake(m), n])} />
         <Pick label="Condition" value={nav.cond} onChange={cond => filter({ cond })} options={tally(narrow(base, nav, shopId, 'cond'), d => conditionLabel(d.p.condition)).map(([c, n]) => [c, c, n])} />
         {nav.q && <Pick label="Shop" value={nav.shop} onChange={s => filter({ shop: s })} options={tally(narrow(base, nav, shopId, 'shop'), d => shops.find(s => s.id === d.p.vendor_id)?.slug || '').map(([s, n]) => [s, shops.find(x => x.slug === s)!.name, n])} />}
-        <Pick label="Sort" value={nav.sort} onChange={sort => filter({ sort })} options={[['newest', 'Newest first'], ['name', 'Name A to Z'], ...(priced ? [['low', 'Lowest price'], ['high', 'Highest price']] as [string, string][] : [])]} />
+        <Pick label="Sort" any="Best match" value={nav.sort} onChange={sort => filter({ sort })} options={[['newest', 'Newest first'], ['name', 'Name A to Z'], ...(priced ? [['low', 'Lowest price'], ['high', 'Highest price']] as [string, string][] : [])]} />
         {filtered && <button type="button" onClick={() => filter({ part: '', cond: '', make: '', sort: '' })} className="shrink-0 h-[42px] px-3 text-[14px] font-semibold underline underline-offset-[3px] cursor-pointer">Clear</button>}
       </div>
     )

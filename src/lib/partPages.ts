@@ -12,6 +12,13 @@
 
 import { partType } from './demand'
 
+/** Pages whose parts were filed under the wrong kind until 2026-12-23 ("Wagon R
+ *  half cuts" were front grills). Google knows these addresses, so when a car
+ *  has nothing left under the old one, it forwards to where the parts went. */
+export const MOVED_PART: Record<string, string> = {
+  'half-cut': 'grill', seat: 'seat-belt', radiator: 'radiator-panel', condenser: 'radiator', 'suspension-arm': 'wiper',
+}
+
 /** A group needs this many parts in stock to be listed in the sitemap/linked
  *  and indexed; fewer still renders (a product's breadcrumb never 404s) as noindex. */
 export const PART_PAGE_MIN = 3
@@ -24,7 +31,7 @@ const OVERRIDES: Record<string, PartSeo> = {
   'Rear bumper': { slug: 'rear-bumper', label: 'Rear Bumper', also: 'Rear Buffer' },
   'Bumper': { slug: 'bumper', label: 'Bumper', also: 'Buffer' },
   'Hybrid / EV battery': { slug: 'hybrid-battery', label: 'Hybrid Battery', also: 'HV Battery' },
-  'Radiator grill': { slug: 'grill', label: 'Front Grill' },
+  'Radiator grill': { slug: 'grill', label: 'Front Grill', also: 'Shell' },
   'Shock absorber / strut': { slug: 'shock-absorber', label: 'Shock Absorber' },
   'Suspension arm / link': { slug: 'suspension-arm', label: 'Suspension Arm' },
   'Brake accumulator': { slug: 'brake-accumulator', label: 'Brake Accumulator' },
@@ -48,6 +55,7 @@ const OVERRIDES: Record<string, PartSeo> = {
   'Handle / lock': { slug: 'handle-lock', label: 'Handle & Lock' },
   'Hose / pipe': { slug: 'hose-pipe', label: 'Hose & Pipe' },
   'Body shell / half cut': { slug: 'half-cut', label: 'Half Cut', also: 'Body Shell' },
+  'Dicky shock / damper': { slug: 'dicky-shock', label: 'Dicky Shock', also: 'Tailgate Damper' },
   'Bumper retainer / reinforcement': { slug: 'bumper-retainer', label: 'Bumper Retainer', also: 'Reinforcement' },
   'Wheel / rim': { slug: 'wheel-rim', label: 'Wheel Rim', also: 'Alloy Wheel' },
   'Engine / CVT oil & fluids': { slug: 'oil-fluids', label: 'Oil & Fluids' },

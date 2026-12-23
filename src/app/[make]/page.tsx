@@ -1,17 +1,13 @@
-import { storefrontImages } from '@/lib/damage'
-import { slugIlike } from '@/lib/hubSlug'
-import { publicShop, withPublicShops } from '@/lib/shopName'
 import type { Metadata } from 'next'
-import { safeJsonLd } from '@/lib/security'
 import { notFound } from 'next/navigation'
-import { createAdminClient } from '@/lib/supabase/admin'
-import { fetchAllRows } from '@/lib/fetchAll'
-import MakePageClient from './MakePageClient'
-import { SITE_URL } from '@/lib/siteUrl'
+import HubPage from '@/components/store/HubPage'
 import { brandKind } from '@/lib/brandKind'
-import { cache } from 'react'
+import { hubRows, loadHub } from '@/lib/hub'
+import { hubDisplay } from '@/lib/hubSlug'
+import { hubSlug, PART_PAGE_MIN } from '@/lib/partPages'
+import { SITE_URL } from '@/lib/siteUrl'
+import { createAdminClient } from '@/lib/supabase/admin'
 
-// Regenerate every hour — same cadence as homepage
 export const revalidate = 86400 // daily backstop; a stock change refreshes the hub at once (revalidateProductPage, src/lib/stock.ts)
 
 
@@ -26,16 +22,6 @@ function slugToDisplayName(slug: string): string {
     .split('-')
     .map(w => w.charAt(0).toUpperCase() + w.slice(1))
     .join('-')
-}
-
-/**
- * "mercedes-benz" → "mercedes benz"  (for Supabase ilike query)
- * Most makes are single-word so this is a no-op.
- */
-function slugToMakeQuery(slug: string): string {
-  // A "-" matches one character: "mercedes-benz" finds "Mercedes-Benz" and
-  // "Mercedes Benz" (2026-12-07, src/lib/hubSlug.ts)
-  return slugIlike(slug)
 }
 
 /** Build all make slug paths at deploy time from the DB */
@@ -59,24 +45,7 @@ export async function generateStaticParams() {
   }))
 }
 
-// ALL in-stock products for this make (paginated, id tiebreaker for stable
-// order). One read shared by the metadata and the page in the same render —
-// the metadata needs to know whether this is a car make or a tyre brand.
-const loadMake = cache(async (makeSlug: string) => {
-  const admin = createAdminClient()
-  return withPublicShops(await fetchAllRows((from, to) => (admin.from('products') as any)
-    .select(
-      'id, name, sku, category, make, model, year, condition, price, show_price, quantity, slug, created_at, ' +
-      'product_type, tyre_width, tyre_profile, tyre_rim, origin_country, ' +
-      'vendor:vendors(id, name, slug, phone, whatsapp), images:product_images(url, sort_order, is_damage, damage_resolved_at)',
-    )
-    .ilike('make', slugToMakeQuery(makeSlug))
-    .eq('is_active', true)
-    .gt('quantity', 0)
-    .order('created_at', { ascending: false })
-    .order('id', { ascending: false })
-    .range(from, to)))
-})
+const loadMake = (makeSlug: string) => loadHub(makeSlug)
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { make: makeSlug } = await params
@@ -157,25 +126,7 @@ export default async function MakePage({ params }: Props) {
   // No products → proper 404 (also blocks random slugs like /blahblah)
   if (!products || products.length === 0) notFound()
 
-  // Keep only primary image per product (reduces client payload)
-  const normalizedProducts = products.map((p: any) => ({
-    ...p,
-    // Cover = the product's own photo, never a damage photo; damage_photos
-    // drives the card's "Damage photos" tag (2026-10-01)
-    images: storefrontImages(p.images).cover ? [storefrontImages(p.images).cover] : [],
-    ...(storefrontImages(p.images).damage.length ? { damage_photos: storefrontImages(p.images).damage.length } : {}),
-  }))
-
   const count = products.length
-
-  // Top categories actually in stock for this make (drives the on-page content)
-  const catCounts: Record<string, number> = {}
-  for (const p of products) { const c = (p.category || '').trim(); if (c && c !== 'Other') catCounts[c] = (catCounts[c] || 0) + 1 }
-  const topCategories = Object.entries(catCounts)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 8)
-    .map(([name, n]) => ({ name, count: n }))
-
   const kind = brandKind(products)
   const noun = kind.noun
   const shops = [...new Set(products.map((p: any) => p.vendor?.name).filter(Boolean))] as string[]
@@ -211,7 +162,7 @@ export default async function MakePage({ params }: Props) {
     },
     {
       q: `How much do ${displayName} spare parts cost in Sri Lanka?`,
-      a: `Prices vary by part and condition. Many listings show the price directly; others are marked "Ask Price", so message the dealer for a quick quote.`,
+      a: `Prices follow the market and each part's condition, so most are quoted on request. Message the shop on WhatsApp with the part ID for today's price. Quotes are free.`,
     },
     {
       q: `Is island-wide delivery available for ${displayName} parts?`,
@@ -245,25 +196,35 @@ export default async function MakePage({ params }: Props) {
     })),
   }
 
+  // The way in: a car make leads to its cars, a tyre brand to its sizes
+  const cars = new Map<string, { label: string; href: string; count: number }>()
+  for (const p of products) {
+    const slug = hubSlug(p.model || '')
+    if (!slug) continue
+    const c = cars.get(slug) || { label: hubDisplay(slug, p.model), href: `/${makeSlug}/${slug}`, count: 0 }
+    c.count++; cars.set(slug, c)
+  }
+  const links = kind.isTyreBrand
+    ? kind.sizes.map(s => ({ label: s.label, href: `/tyres/${s.slug}`, count: s.count }))
+    : [...cars.values()].filter(c => c.count >= PART_PAGE_MIN).sort((a, b) => b.count - a.count)
+  const lower = noun.toLowerCase()
+
   return (
-    <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: safeJsonLd(faqJsonLd) }}
-      />
-      <MakePageClient
-        makeSlug={makeSlug}
-        displayName={displayName}
-        products={normalizedProducts}
-        topCategories={kind.isTyreBrand ? [] : topCategories}
-        faqs={faqs}
-        noun={noun}
-        sizes={kind.sizes}
-      />
-    </>
+    <HubPage
+      title={`${displayName} ${noun}`} sub="Prices and stock in Sri Lanka" path={`/${makeSlug}`} rows={hubRows(products)} noun={lower}
+      links={links} linksTitle={kind.isTyreBrand ? `${displayName} sizes in stock` : `${displayName} parts by car`} moreLabel={kind.isTyreBrand ? 'All sizes' : 'All cars'}
+      about={kind.isTyreBrand ? {
+        title: `${displayName} ${noun} in Sri Lanka`,
+        paragraphs: [`${count.toLocaleString('en-US')} ${displayName} ${lower} ${count === 1 ? 'is' : 'are'} in stock on kuruma.lk${shops.length ? ` at ${shops.join(' and ')}` : ''}. Match the size printed on the side of your current tyre.`,
+          `Prices follow the market, so message the shop on WhatsApp for today's price. Quotes are free.`],
+      } : {
+        title: `${displayName} spare parts in Sri Lanka`,
+        paragraphs: [`kuruma.lk has ${count.toLocaleString('en-US')} ${displayName} part${count === 1 ? '' : 's'} in stock${shops.length ? ` from ${shops.join(' and ')}` : ''}: new genuine, new aftermarket and reconditioned.` +
+          (links.length ? ` The most stocked cars are ${links.slice(0, 5).map(l => l.label).join(', ')}.` : ''),
+          `Pick your car first, then the kind of part. Each part's page has its photos, condition and part ID. Send that ID to the shop on WhatsApp for today's price.`],
+      }}
+      faqs={faqs} jsonLd={[jsonLd, faqJsonLd]}
+      crumbs={[{ name: 'Home', href: '/' }, ...(kind.isTyreBrand ? [{ name: 'Tyres', href: '/tyres' }] : []), { name: `${displayName} ${noun}`, href: `/${makeSlug}` }]}
+    />
   )
 }

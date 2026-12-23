@@ -1,15 +1,11 @@
 import type { Metadata } from 'next'
-import { publicShop, withPublicShops } from '@/lib/shopName'
-import { notFound } from 'next/navigation'
-import { cache } from 'react'
-import { createAdminClient } from '@/lib/supabase/admin'
-import { fetchAllRows } from '@/lib/fetchAll'
-import { storefrontImages } from '@/lib/damage'
-import { safeJsonLd } from '@/lib/security'
+import { notFound, permanentRedirect } from 'next/navigation'
+import HubPage from '@/components/store/HubPage'
+import { hubRows, loadHub } from '@/lib/hub'
+import { hubDisplay } from '@/lib/hubSlug'
+import { manyOf } from '@/lib/partLabels'
+import { groupByPart, MOVED_PART, partHeading, PART_PAGE_MIN } from '@/lib/partPages'
 import { SITE_URL } from '@/lib/siteUrl'
-import { slugIlike, hubDisplay } from '@/lib/hubSlug'
-import { groupByPart, partHeading, PART_PAGE_MIN } from '@/lib/partPages'
-import MakePageClient from '../../MakePageClient'
 
 // Car + part-type pages — /suzuki/wagon-r/front-bumper (2026-11-29). They
 // answer "wagon r front bumper price in sri lanka" exactly; see src/lib/partPages.ts.
@@ -21,28 +17,14 @@ export async function generateStaticParams() { return [] }
 type Props = { params: Promise<{ make: string; model: string; part: string }> }
 
 const slugToDisplay = (slug: string) => slug.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
-const slugToQuery = slugIlike // "x-trail" must find "X-Trail" (src/lib/hubSlug.ts)
 
-// One read per render (metadata + page): the model's in-stock parts, then the group
-const load = cache(async (makeSlug: string, modelSlug: string, partSlug: string) => {
-  const admin = createAdminClient()
-  const rows: any[] = withPublicShops(await fetchAllRows((from, to) => (admin.from('products') as any)
-    .select(
-      'id, name, sku, category, make, model, model_code, side, year, condition, price, show_price, quantity, slug, created_at, ' +
-      'product_type, tyre_width, tyre_profile, tyre_rim, origin_country, ' +
-      'vendor:vendors(id, name, slug, phone, whatsapp), images:product_images(url, sort_order, is_damage, damage_resolved_at)',
-    )
-    .ilike('make', slugToQuery(makeSlug))
-    .ilike('model', slugToQuery(modelSlug))
-    .eq('is_active', true)
-    .gt('quantity', 0)
-    .order('created_at', { ascending: false })
-    .order('id', { ascending: false })
-    .range(from, to)))
-  const groups = groupByPart(rows)
+const load = async (makeSlug: string, modelSlug: string, partSlug: string) => {
+  const groups = groupByPart(await loadHub(makeSlug, modelSlug))
   const group = groups.find(g => g.seo.slug === partSlug) || null
-  return { group, siblings: groups.filter(g => g.seo.slug !== partSlug && g.items.length >= PART_PAGE_MIN) }
-})
+  const moved = !group && groups.length && MOVED_PART[partSlug]
+  const forward = moved ? `/${makeSlug}/${modelSlug}${groups.some(g => g.seo.slug === moved) ? `/${moved}` : ''}` : null
+  return { group, forward, siblings: groups.filter(g => g.seo.slug !== partSlug && g.items.length >= PART_PAGE_MIN) }
+}
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { make, model, part } = await params
@@ -69,7 +51,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function PartTypePage({ params }: Props) {
   const { make, model, part } = await params
-  const { group, siblings } = await load(make, model, part)
+  const { group, forward, siblings } = await load(make, model, part)
+  if (forward) permanentRedirect(forward)
   if (!group) notFound()
 
   const makeName = slugToDisplay(make)
@@ -79,11 +62,6 @@ export default async function PartTypePage({ params }: Props) {
   const heading = `${full} ${partHeading(group.seo)}`
   const items = group.items
   const n = items.length
-
-  const products = items.map((p: any) => {
-    const cover = storefrontImages(p.images).cover
-    return { ...p, images: cover ? [cover] : [] }
-  })
 
   // Facts from the listings themselves — no filler (src/lib/productDescription.ts rule)
   const tally = (vals: (string | null | undefined)[]) => {
@@ -124,25 +102,22 @@ export default async function PartTypePage({ params }: Props) {
     },
     mainEntity: {
       '@type': 'ItemList',
-      itemListElement: products.filter((p: any) => p.slug).slice(0, 30).map((p: any, i: number) => ({
+      itemListElement: items.filter((p: any) => p.slug).slice(0, 30).map((p: any, i: number) => ({
         '@type': 'ListItem', position: i + 1, url: `${SITE_URL}/product/${p.slug}`, name: p.name,
       })),
     },
   }
 
+  const many = (l: string) => manyOf(l).replace(/^./, c => c.toUpperCase())
   return (
-    <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }} />
-      <MakePageClient
-        makeSlug={make}
-        displayName={heading}
-        heading={heading}
-        crumbs={[{ name: `${makeName} Parts`, href: `/${make}` }, { name: `${modelName} Parts`, href: `/${make}/${model}` }]}
-        products={products}
-        intro={{ title: `${full} ${label} in Sri Lanka`, paragraphs }}
-        partLinks={siblings.slice(0, 30).map(g => ({ label: g.seo.label, href: `/${make}/${model}/${g.seo.slug}`, count: g.items.length }))}
-        partLinksTitle={`Other ${full} parts`}
-      />
-    </>
+    <HubPage
+      title={heading} sub="Price in Sri Lanka" path={`/${make}/${model}/${part}`} rows={hubRows(items, true)}
+      all={{ label: `All ${modelName} parts`, href: `/${make}/${model}` }} here={many(label)}
+      links={siblings.map(g => ({ label: many(g.seo.label), href: `/${make}/${model}/${g.seo.slug}`, count: g.items.length }))}
+      linksTitle={`Other ${modelName} parts`} moreLabel="All kinds"
+      about={{ title: `${full} ${label} in Sri Lanka`, paragraphs }}
+      crumbs={[{ name: 'Home', href: '/' }, { name: `${makeName} Parts`, href: `/${make}` }, { name: `${modelName} Parts`, href: `/${make}/${model}` }, { name: label, href: `/${make}/${model}/${part}` }]}
+      jsonLd={[jsonLd]}
+    />
   )
 }
