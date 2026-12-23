@@ -3,7 +3,6 @@
 // whole screen. Most photos are 4:3, and so is the frame, so nothing is cut
 // off; a tall photo is shown whole on a blurred copy of itself.
 import { useEffect, useRef, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { imgFallback } from '@/lib/image'
 import Icon from '@/components/store/icons'
 import SaveButton from '@/components/store/SaveButton'
@@ -17,7 +16,6 @@ export default function PartGallery({ part, photos, damageText, children }: {
   damageText: string
   children?: React.ReactNode   // shown when there are no photos
 }) {
-  const router = useRouter()
   const track = useRef<HTMLDivElement>(null)
   const full = useRef<HTMLDialogElement>(null)
   const fullTrack = useRef<HTMLDivElement>(null)
@@ -44,17 +42,31 @@ export default function PartGallery({ part, photos, damageText, children }: {
     e.preventDefault(); go(el, at + (e.key === 'ArrowRight' ? 1 : -1))
   }
 
-  function show() { setOpen(true); full.current?.showModal() }
+  // One step in the history, so the phone's own Back closes the photo instead
+  // of leaving the page
+  const stepped = useRef(false)
+  function show() {
+    if (full.current?.open) return
+    setOpen(true); full.current?.showModal()
+    window.history.pushState(null, '', window.location.href); stepped.current = true
+  }
+  useEffect(() => {
+    const pop = () => { stepped.current = false; if (full.current?.open) full.current.close() }
+    window.addEventListener('popstate', pop)
+    return () => window.removeEventListener('popstate', pop)
+  }, [])
   useEffect(() => { if (open) go(fullTrack.current, at, true) }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
-  function closed() { setOpen(false); go(track.current, at, true) }
+  function closed() {
+    setOpen(false); go(track.current, at, true)
+    if (stepped.current) { stepped.current = false; window.history.back() }
+  }
 
-  function back() { if (window.history.length > 1) router.back(); else router.push('/') }
   async function share() {
     if (navigator.share) { try { await navigator.share({ title: part.name, url: part.url }) } catch {} return }
     try { await navigator.clipboard.writeText(part.url); setCopied(true); setTimeout(() => setCopied(false), 2000) } catch {}
   }
 
-  const damageTag = <span className="absolute left-4 top-[74px] md:top-4 rounded-full bg-[#FFD84D] text-[#0F1115] text-[13px] font-semibold px-3 py-1">Damage photo</span>
+  const damageTag = <span className="absolute left-4 top-4 rounded-full bg-[#FFD84D] text-[#0F1115] text-[13px] font-semibold px-3 py-1">Damage photo</span>
 
   return (
     <div className="relative md:sticky md:top-[100px]">
@@ -63,20 +75,18 @@ export default function PartGallery({ part, photos, damageText, children }: {
           <div ref={track} onScroll={e => seen(e.currentTarget)} onKeyDown={e => keys(e, track.current)} tabIndex={0} role="group" aria-label={`Photos of ${part.name}`}
             className="flex overflow-x-auto snap-x snap-mandatory scrollbar-none focus-visible:outline-none">
             {photos.map((p, i) => (
-              // The extra 24px on a phone is the strip the white sheet covers
-              <div key={p.id} onClick={show} className="relative w-full shrink-0 snap-start overflow-hidden cursor-zoom-in h-[calc(75vw+24px)] max-h-[70vh] md:h-auto md:max-h-none md:aspect-[4/3]">
+              <div key={p.id} onClick={show} className="relative w-full shrink-0 snap-start overflow-hidden cursor-zoom-in aspect-[4/3] max-h-[60vh] md:max-h-none">
                 {tall[p.id] && <div aria-hidden="true" className="absolute -inset-8 bg-cover bg-center blur-2xl opacity-60" style={{ backgroundImage: `url("${p.url.replace(/["\\\n]/g, '')}")` }} />}
                 <img src={p.url} data-id={p.id} alt={`${part.name}, ${p.is_damage ? 'damage photo' : `photo ${i + 1} of ${n}`}`}
                   loading={i === 0 ? 'eager' : 'lazy'} fetchPriority={i === 0 ? 'high' : 'auto'} onError={imgFallback} onLoad={e => measure(p.id, e.currentTarget)}
-                  className={`relative w-full h-full ${tall[p.id] ? 'object-contain pb-6 md:pb-0' : 'object-cover'}`} />
+                  className={`relative w-full h-full ${tall[p.id] ? 'object-contain' : 'object-cover'}`} />
                 {p.is_damage && damageTag}
-                {p.is_damage && damageText && <p className="absolute inset-x-0 bottom-0 px-4 pt-3 pb-9 md:pb-3 pr-20 bg-[#0F1115]/75 text-white text-[14px] leading-snug">{damageText}</p>}
+                {p.is_damage && damageText && <p className="absolute inset-x-0 bottom-0 px-4 py-3 pr-20 bg-[#0F1115]/75 text-white text-[14px] leading-snug">{damageText}</p>}
               </div>
             ))}
           </div>
         ) : children}
-        {n > 1 && <span className="absolute right-4 bottom-9 md:bottom-4 rounded-full bg-[#0F1115]/75 text-white text-[13px] font-semibold px-3 py-1 tabular-nums pointer-events-none">{at + 1} / {n}</span>}
-        <button type="button" onClick={back} aria-label="Back" className={`absolute left-3.5 top-3.5 md:hidden ${round}`}><Icon name="back" /></button>
+        {n > 1 && <span className="absolute right-4 bottom-3.5 md:bottom-4 rounded-full bg-[#0F1115]/75 text-white text-[13px] font-semibold px-3 py-1 tabular-nums pointer-events-none">{at + 1} / {n}</span>}
         <div className="absolute right-3.5 top-3.5 flex gap-2">
           <button type="button" onClick={share} aria-label="Share this part" className={round}><Icon name="share" /></button>
           <SaveButton id={part.id} name={part.name} className="w-[46px] h-[46px]" />

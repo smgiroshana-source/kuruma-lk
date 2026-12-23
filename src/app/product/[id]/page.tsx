@@ -13,8 +13,10 @@ import ProductThumb from '@/components/ProductThumb'
 import { showsThumb } from '@/lib/showsThumb'
 import Icon from '@/components/store/icons'
 import PartCard from '@/components/store/PartCard'
-import { SearchForm, StoreFooter, StoreHeader } from '@/components/store/StoreChrome'
+import { StoreFooter, StoreHeader } from '@/components/store/StoreChrome'
 import { storeFont } from '@/lib/storeFont'
+import PhoneBar from '@/components/store/PhoneBar'
+import ReadMore from '@/components/store/ReadMore'
 import { conditionLabel, manyOf, partSide, sideClash, vehicleWord, priceLabel, shortShop } from '@/lib/partLabels'
 import { relatedParts, type RelatedParts } from '@/lib/relatedParts'
 import { toWhatsAppNumber } from '@/lib/constants'
@@ -364,19 +366,19 @@ export default async function ProductPage({ params }: Props) {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbJsonLd) }} />
 
       <StoreHeader className="hidden md:block" />
+      <PhoneBar />
 
       <main className="max-w-[1240px] mx-auto md:px-6 md:pt-3 pb-12">
         <div className="md:grid md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] md:gap-10 lg:gap-12 md:items-start">
           <PartGallery part={{ id: product.id, name: product.name, url }} photos={photos.map((p: any) => ({ id: p.id, url: p.url, is_damage: p.is_damage }))} damageText={copy.damage || ''}>
             {showsThumb(product)
               ? <ProductThumb product={product} variant="card" className="w-full aspect-square md:aspect-[4/3]" />
-              : <div className="h-[calc(75vw+24px)] max-h-[70vh] md:h-auto md:aspect-[4/3] grid place-content-center justify-items-center gap-2 text-[#565C66] pb-6">
+              : <div className="aspect-[4/3] max-h-[60vh] md:max-h-none w-full grid place-content-center justify-items-center gap-2 text-[#565C66]">
                   <Icon name="photo" size={40} /><p>No photo yet. Ask the shop to send one.</p>
                 </div>}
           </PartGallery>
 
-          {/* On a phone the details slide up over the photo's bottom edge */}
-          <div className="relative -mt-6 md:mt-0 rounded-t-[24px] md:rounded-none bg-white px-5 md:px-0 pt-[22px] md:pt-0">
+          <div className="px-5 md:px-0 pt-[18px] md:pt-0">
             <ul className="flex flex-wrap gap-1.5 text-[13px] font-semibold">
               {condition && <li className={`rounded-full px-3 py-1 ${condition === 'Damaged' ? 'bg-[#FFD84D]' : 'bg-[#F4F4F5]'}`}>{condition}</li>}
               {sideText && <li className="rounded-full px-3 py-1 bg-[#F4F4F5]">{sideText}</li>}
@@ -420,9 +422,10 @@ export default async function ProductPage({ params }: Props) {
 
             {/* Always in reach on a phone; under the name on a computer */}
             <div className="fixed md:static inset-x-0 bottom-0 z-20 flex md:flex-wrap items-center gap-2.5 bg-white border-t md:border-0 border-[#E3E4E8] px-4 md:px-0 pt-[11px] md:pt-5 pb-[max(14px,env(safe-area-inset-bottom))] md:pb-1">
-              <p className="flex-1 md:flex-none md:w-full min-w-0"><span className="block text-[13px] text-[#565C66]">Price</span><strong className="block text-[17px] md:text-[23px] leading-[1.2] font-bold tracking-[-0.025em]">{price || 'Ask the shop'}</strong></p>
+              {/* Without a price the phone's bar is all button: it said "Ask the shop" beside a button that does */}
+              <p className={`flex-1 md:flex-none md:w-full min-w-0 ${price ? '' : 'max-md:hidden'}`}><span className="block text-[13px] text-[#565C66]">Price</span><strong className="block text-[17px] md:text-[23px] leading-[1.2] font-bold tracking-[-0.025em]">{price || 'Ask the shop'}</strong></p>
               {vendor?.phone && <a href={`tel:${vendor.phone}`} aria-label={`Call ${vendor.name}`} className="grid place-items-center w-[52px] h-[52px] md:w-14 md:h-14 rounded-full border border-[#CFD1D7] hover:bg-[#F4F4F5] shrink-0"><Icon name="phone" size={21} /></a>}
-              {waHref && <a href={waHref} target="_blank" rel="nofollow noopener" className="flex items-center justify-center gap-2 h-[52px] md:h-14 px-[22px] md:flex-1 rounded-full bg-[#0B7D42] hover:bg-[#096A38] text-white md:text-[16px] font-bold"><Icon name="chat" />WhatsApp</a>}
+              {waHref && <a href={waHref} target="_blank" rel="nofollow noopener" className={`flex items-center justify-center gap-2 h-[52px] md:h-14 px-[22px] ${price ? '' : 'flex-1'} md:flex-1 rounded-full bg-[#0B7D42] hover:bg-[#096A38] text-white text-[16px] font-bold`}><Icon name="chat" />{price ? 'WhatsApp' : <><span className="md:hidden">Ask price on WhatsApp</span><span className="max-md:hidden">WhatsApp</span></>}</a>}
             </div>
 
             {copy.sellerNotes && (<><h2 className={h2}>From the shop</h2><p className="whitespace-pre-line max-w-[66ch] [overflow-wrap:anywhere]">{copy.sellerNotes}</p></>)}
@@ -441,7 +444,7 @@ export default async function ProductPage({ params }: Props) {
 
             {/* Written from the facts on record (src/lib/productDescription.ts) */}
             <h2 className={h2}>About this part</h2>
-            <div className="space-y-2.5 max-w-[66ch] text-[#33373E]">{copy.paragraphs.map((t, i) => <p key={i}>{t}</p>)}</div>
+            <ReadMore><div className="space-y-2.5 max-w-[66ch] text-[#33373E]">{copy.paragraphs.map((t, i) => <p key={i}>{t}</p>)}</div></ReadMore>
 
             {vendor && (
               <a href={vendor.slug ? `/shop/${vendor.slug}` : '/?tab=shops'} className="mt-7 flex items-center gap-3 border-y border-[#E3E4E8] py-4 hover:bg-[#FAFAFA]">
@@ -455,8 +458,6 @@ export default async function ProductPage({ params }: Props) {
 
         {row(kindLabel ? `More ${model || make} ${manyOf(kindLabel)}` : isTyre && !product.model ? `More ${tyreSize} tyres` : 'More in this size', related.same, kindLabel || isTyre ? hub : undefined)}
         {row(`More for ${model || make}`, related.car, product.make && product.model ? `/${toSlug(product.make)}/${toSlug(product.model)}` : product.make ? `/${toSlug(product.make)}` : undefined)}
-
-        <SearchForm className="md:hidden mx-5 mt-9" />
 
         {/* Links up to the car, make and tyre-size pages, for people and Google */}
         <nav aria-label="Breadcrumb" className="px-5 md:px-0 mt-8 text-[14px] text-[#565C66]">
