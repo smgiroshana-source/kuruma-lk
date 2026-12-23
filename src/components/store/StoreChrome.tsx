@@ -2,9 +2,10 @@
 // the home page (/?search=…), so it works before any script has loaded.
 import Icon from './icons'
 
-export const Logo = ({ className = '' }: { className?: string }) => (
-  <a href="/" className={`font-bold tracking-[-0.045em] ${className}`}><span className="text-[#FF5A1F]">kuruma</span>.lk</a>
-)
+export const Logo = ({ className = '', plain = false }: { className?: string; plain?: boolean }) => {
+  const word = <><span className="text-[#FF5A1F]">kuruma</span>.lk</>, look = `font-bold tracking-[-0.045em] ${className}`
+  return plain ? <span className={look}>{word}</span> : <a href="/" className={look}>{word}</a>
+}
 
 export function SearchForm({ className = '' }: { className?: string }) {
   return (
@@ -30,9 +31,10 @@ export function StoreHeader({ className = '' }: { className?: string }) {
   )
 }
 
-export function StoreFooter() {
+/** `makes`: links to the car make pages (the home page: Google follows them) */
+export function StoreFooter({ className = '', makes = [] }: { className?: string; makes?: string[] }) {
   return (
-    <footer className="bg-[#F4F4F5] text-[#0F1115]">
+    <footer className={`bg-[#F4F4F5] text-[#0F1115] ${className}`}>
       <div className="max-w-[1240px] mx-auto px-5 md:px-6 py-8 flex flex-col md:flex-row md:items-center gap-3 md:gap-8">
         <Logo className="text-[21px]" />
         <p className="text-[14px] text-[#565C66]">Auto parts and tyres from shops across Sri Lanka</p>
@@ -40,6 +42,9 @@ export function StoreFooter() {
           <a href="/" className="py-2.5 hover:underline">All parts</a><a href="/tyres" className="py-2.5 hover:underline">Tyres</a><a href="/?tab=shops" className="py-2.5 hover:underline">Shops</a>
         </nav>
       </div>
+      {makes.length > 0 && <nav aria-label="Parts by make" className="max-w-[1240px] mx-auto px-5 md:px-6 pb-8 -mt-4 flex flex-wrap gap-x-5 text-[14px] text-[#565C66]">
+        {makes.map(m => <a key={m} href={`/${m.toLowerCase()}`} className="py-2.5 hover:underline">{m} parts</a>)}
+      </nav>}
     </footer>
   )
 }

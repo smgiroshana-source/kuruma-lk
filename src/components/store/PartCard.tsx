@@ -9,7 +9,7 @@ import { priceLabel, vehicleWord } from '@/lib/partLabels'
 import SaveButton from './SaveButton'
 import Icon from './icons'
 
-export default function PartCard({ part }: { part: any }) {
+export default function PartCard({ part, eager = false }: { part: any; eager?: boolean }) {
   const cover = storefrontImages(part.images).cover?.url
   const price = priceLabel(part)
   const make = vehicleWord(part.make, part.name), model = vehicleWord(part.model, part.name)
@@ -17,7 +17,7 @@ export default function PartCard({ part }: { part: any }) {
   return (
     <article className="relative group">
       <div className="aspect-square rounded-[18px] overflow-hidden bg-[#ECEDEF]">
-        {cover ? <CardImg url={cover} alt="" className="w-full h-full object-cover motion-safe:transition group-hover:brightness-95" />
+        {cover ? <CardImg url={cover} alt="" eager={eager} className="w-full h-full object-cover motion-safe:transition group-hover:brightness-95" />
           : showsThumb(part) ? <ProductThumb product={part} variant="card" className="w-full h-full" />
           : <div className="w-full h-full grid place-content-center justify-items-center gap-1 text-[13px] text-[#565C66]"><Icon name="photo" size={26} />No photo yet</div>}
       </div>

@@ -32,8 +32,9 @@ export default function ScrollToTop() {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  // On a part page it sat on top of the WhatsApp button (2026-12-23)
-  if (pathname?.startsWith('/product/')) return null
+  // On a part page it sat on top of the WhatsApp button; the home page has a
+  // Home tab that goes to the top (2026-12-23)
+  if (pathname === '/' || pathname?.startsWith('/product/')) return null
 
   return (
     <button
