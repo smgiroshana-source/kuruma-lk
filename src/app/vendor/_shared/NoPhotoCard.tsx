@@ -2,8 +2,8 @@
 // ── Shared by BOTH vendors (Sakura + WHEEL MART) — keep vendor-neutral ────────
 // "No photo yet" on the dashboard (owner, 2026-12-24): items in stock that
 // customers see on kuruma.lk without a photo. Sold-out and hidden items, brand
-// new tyres and consumables are left out (needsPhoto). Tapping an item opens
-// the Browse & Count photo window (CountPhotoViewer) to add one, and the item
+// new tyres, tubes, flaps and consumables are left out (needsPhoto). Tapping
+// an item opens the Browse & Count photo window (CountPhotoViewer) to add one, and the item
 // leaves the list on the quiet refresh. Worked out from the products already
 // loaded: no server calls.
 import { useEffect, useMemo, useRef, useState } from 'react'

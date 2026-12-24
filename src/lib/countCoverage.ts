@@ -76,11 +76,13 @@ export function isCountable(p: any): boolean {
 }
 
 /** On the dashboard's "No photo yet" list. Left out (owner, 2026-12-24): brand
- *  new tyres, whose card already draws the brand and size, and consumables.
- *  A used tyre stays: the buyer needs to see that one. */
+ *  new tyres, whose card already draws the brand and size; tubes and flaps; and
+ *  consumables. A used tyre stays: the buyer needs to see that one. */
 export function needsPhoto(p: any): boolean {
-  return isCountable(p) && !(Number(p.image_count) > 0)
-    && !(p.product_type === 'tyre' && /^new/i.test(String(p.condition || '')))
+  if (!isCountable(p) || Number(p.image_count) > 0) return false
+  if (p.product_type === 'tyre') return !/^new/i.test(String(p.condition || ''))
+  // The category too: a Sakura "tube" can be a car part
+  return !(p.category === 'Wheels & Tires' && /\b(tube|flap)s?\b/i.test(String(p.name || '')))
 }
 
 /** Days since the item was last confirmed (or added, if never counted). */
