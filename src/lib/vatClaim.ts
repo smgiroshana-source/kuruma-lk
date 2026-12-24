@@ -38,3 +38,25 @@ export function grnClaimDeadline(g: { supplier_invoice_date?: string | null; grn
   if (g.grn_series === 'I') return addMonthsYm(receivedMonth, 24)
   return addMonthsYm(ym(g.supplier_invoice_date) || receivedMonth, 12)
 }
+
+// ── Supplier credit notes: the quarter is the VAT period ─────────────────────
+// (owner's accountant, 2026-12-24). A note goes in the month printed on it; if
+// that month is already finalised it may go in a later month of the SAME
+// quarter (Jan–Mar, Apr–Jun, Jul–Sep, Oct–Dec), never the next quarter.
+
+/** The month a supplier credit note's VAT is counted in. */
+export function supplierNoteVatMonth(n: { vat_period?: string | null; credit_note_date: string }): string {
+  return n.vat_period || String(n.credit_note_date).slice(0, 7)
+}
+
+/** The note's own month and the months after it in the same quarter, in order. */
+export function quarterMonthsFrom(noteDate: string): string[] {
+  const [y, m] = String(noteDate).slice(0, 7).split('-').map(Number)
+  const end = Math.ceil(m / 3) * 3
+  return Array.from({ length: end - m + 1 }, (_, i) => `${y}-${String(m + i).padStart(2, '0')}`)
+}
+
+/** PostgREST filter: notes whose VAT month falls in from..to (YYYY-MM-DD). */
+export function supplierNotePeriodFilter(from: string, to: string): string {
+  return `and(vat_period.is.null,credit_note_date.gte.${from},credit_note_date.lte.${to}),and(vat_period.gte.${from.slice(0, 7)},vat_period.lte.${to.slice(0, 7)})`
+}

@@ -518,7 +518,7 @@ export default function TabSuppliers({ vendor, showToast, staffRole }: Props) {
                 <input type="date" value={creditForm.creditNoteDate}
                   onChange={e => setCreditForm(f => ({ ...f, creditNoteDate: e.target.value }))}
                   className="w-full px-3 py-2 rounded-lg border-2 border-slate-200 text-sm outline-none focus:border-orange-400" />
-                {supplierVat && !paperless && <p className="text-[10px] text-slate-400 mt-1">Decides which VAT period the claim drops in.</p>}
+                {supplierVat && !paperless && <p className="text-[10px] text-slate-400 mt-1">Exactly as printed on the note. If that month&apos;s VAT is already finalised, the note is counted in the next open month of the same quarter.</p>}
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-500 mb-1">Their invoice no.</label>

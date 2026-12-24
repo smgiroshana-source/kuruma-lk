@@ -252,6 +252,9 @@ export default function TabTax({ showToast, vendorSettings }: {
             {t.supplierCrnVat > 0 && (
               <p className="text-[11px]">Less supplier credit notes: <span className="font-mono font-bold text-red-600">+{rs(t.supplierCrnVat)}</span></p>
             )}
+            {(data?.schedule04Supplier || []).filter((r: any) => r._earlierNote).map((r: any) => (
+              <p key={r.noteNo} className="text-[11px] text-slate-400">{r.noteNo} is dated {mdy(r.noteDate)}, counted here (same quarter)</p>
+            ))}
             {t.parkedTotal > 0 && <p className="text-[11px] text-amber-600">{rs(t.parkedTotal)} parked for later months</p>}
           </div>
         </div>

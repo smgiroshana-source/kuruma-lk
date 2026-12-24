@@ -3,7 +3,7 @@ import { missingVatPaperwork } from '@/lib/vatPaperwork'
 import { createServerSupabase } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { round2, exactOr, printedFigureWarnings, printedNetIsTotal, bookVatRate } from '@/lib/money2'
-import { grnEarliestClaimMonth, grnClaimDeadline } from '@/lib/vatClaim'
+import { grnEarliestClaimMonth, grnClaimDeadline, supplierNotePeriodFilter } from '@/lib/vatClaim'
 import { supplierInvoiceNoIssue } from '@/lib/gazetteSerial'
 import { frozenPeriodMessage } from '@/lib/taxRates'
 
@@ -287,7 +287,7 @@ export async function GET(req: NextRequest) {
     .gte('supplier_credit_note_date', from).lte('supplier_credit_note_date', to)
     .order('supplier_credit_note_date')
   if (supErr) return NextResponse.json({ error: 'Supplier credit notes: ' + supErr.message }, { status: 500 })
-  const schedule04Supplier = (supRets || []).map((r: any) => ({
+  const schedule04Supplier: any[] = (supRets || []).map((r: any) => ({
     tin: r.supplier?.tin || '',
     invoiceDate: r.supplier_invoice_date || '',
     invoiceNo: r.supplier_invoice_no || '',
@@ -310,9 +310,9 @@ export async function GET(req: NextRequest) {
   // It still reduces the payable and still counts in profit; it just isn't the
   // VAT return's business.
   const { data: supCns, error: supCnErr } = await admin.from('supplier_credit_notes')
-    .select('credit_note_no, credit_note_date, invoice_no, invoice_date, net_amount, vat_amount, reason, supplier:suppliers(name, tin), doc_net, doc_vat')
+    .select('credit_note_no, credit_note_date, invoice_no, invoice_date, net_amount, vat_amount, reason, supplier:suppliers(name, tin), doc_net, doc_vat, vat_period')
     .eq('vendor_id', caller.vendor.id).gt('vat_amount', 0)
-    .gte('credit_note_date', from).lte('credit_note_date', to)
+    .or(supplierNotePeriodFilter(from, to))
     .order('credit_note_date')
   if (supCnErr) return NextResponse.json({ error: 'Supplier credit notes: ' + supCnErr.message }, { status: 500 })
   for (const c of (supCns || []) as any[]) {
@@ -327,6 +327,7 @@ export async function GET(req: NextRequest) {
       vatAmount: exactOr(c.doc_vat, c.vat_amount),
       issuedByMe: 'No',
       _invoiceNoWarning: supplierInvoiceNoIssue(c.invoice_no, c.invoice_date),
+      _earlierNote: !!c.vat_period,
       _ref: c.reason,
       _party: c.supplier?.name || '',
     })

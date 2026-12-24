@@ -7,7 +7,7 @@ import { resolveBranch } from '@/lib/branchScope'
 import { loadRateHistory, rateAsOf, frozenPeriodMessage } from '@/lib/taxRates'
 import { round2, exactOr } from '@/lib/money2'
 import { missingVatPaperwork } from '@/lib/vatPaperwork'
-import { grnEarliestClaimMonth, grnClaimDeadline } from '@/lib/vatClaim'
+import { grnEarliestClaimMonth, grnClaimDeadline, supplierNotePeriodFilter } from '@/lib/vatClaim'
 
 // A GRN received up to two months after a period may be claimed IN it when its
 // supplier invoice is dated in that period (VAT Act s.4(1), s.22(6); owner
@@ -661,7 +661,7 @@ export async function GET(req: NextRequest) {
         .gte('supplier_credit_note_date', from).lte('supplier_credit_note_date', to),
       admin.from('supplier_credit_notes').select('vat_amount, doc_vat')
         .eq('vendor_id', vendor.id).gt('vat_amount', 0)
-        .gte('credit_note_date', from).lte('credit_note_date', to),
+        .or(supplierNotePeriodFilter(from, to)),
     ])
     if (sumRetErr || sumSupCnErr) return NextResponse.json({ error: 'Could not read supplier credit notes: ' + (sumRetErr || sumSupCnErr)!.message }, { status: 500 })
     const supplierCrnVatExact = round2((sumRets || []).reduce((t: number, r: any) => t + exactOr(r.doc_credit_vat, r.credit_vat), 0)
