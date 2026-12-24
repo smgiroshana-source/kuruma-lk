@@ -13,6 +13,7 @@
 // Everything a payday writes is undone if any part fails: half a settlement is
 // worse than none.
 // ─────────────────────────────────────────────────────────────────────────────
+import { supplierBillOwed, leftAfterRounding } from '@/lib/supplierBalance'
 import { recomputeSupplierInvoice } from '@/lib/supplierInvoice'
 import { recordNoNoteDiscount } from '@/lib/supplierDiscount'
 import { recomputeSessionForDate } from '@/lib/cash'
@@ -28,7 +29,7 @@ export type PayBillsInput = {
 export type BillOutcome = { invoice_id: string; invoice_no: string; paid: number; discount: number; left: number; cn_expected: boolean }
 
 const r0 = (n: any) => Math.round(Number(n) || 0)
-const owedOf = (i: any) => Number(i.amount || 0) - Number(i.amount_paid || 0) - Number(i.credit_total || 0)
+const owedOf = supplierBillOwed
 
 /** Mark (or clear) the balance on one bill as waiting for the supplier's credit note. */
 export async function setCreditNoteExpected(admin: any, vendorId: string, invoiceId: string, on: boolean, userId: string | null, date: string) {
@@ -85,7 +86,7 @@ export async function payBills(admin: any, p: PayBillsInput): Promise<{ error?: 
     const room = owedOf(i) - Number(i.cn_expected_amount || 0)
     const pay = Math.min(cash, room); cash -= pay
     const d = Math.min(disc, room - pay); disc -= d
-    return { inv: i, pay, disc: d, left: owedOf(i) - pay - d }
+    return { inv: i, pay, disc: d, left: leftAfterRounding(owedOf(i) - pay - d, pay + d > 0) }
   })
 
   const madePayments: string[] = [], madeNotes: string[] = [], paidBefore = new Map<string, number>()

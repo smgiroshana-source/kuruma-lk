@@ -1,4 +1,5 @@
 'use client'
+import { supplierBillOwed, leftAfterRounding, BILL_ROUNDING_RS } from '@/lib/supplierBalance'
 import { colomboToday } from '@/lib/dates'
 import SupplierForm from './SupplierForm'
 import { useState, useEffect } from 'react'
@@ -306,14 +307,14 @@ export default function TabSuppliers({ vendor, showToast, staffRole }: Props) {
     const invoice = showRecordPayment
     if (!invoice) return
     // Credit notes already came off the bill
-    const balance = invoice.amount - (invoice.amount_paid ?? 0) - (invoice.credit_total ?? 0)
+    const balance = supplierBillOwed(invoice)
     const amt = Math.round(Number(newPayment.amount) || 0)
     const disc = Math.round(Number(newPayment.discount) || 0)
     if (amt < 0 || disc < 0) { showToast('Amounts cannot be negative'); return }
     if (amt <= 0 && disc <= 0) { showToast('Payment amount must be > 0'); return }
     if (disc > 0 && !newPayment.discountConfirmed) { showToast('⚠️ Tick that the supplier confirmed no credit note — if a note is coming, record it when it arrives'); return }
     if (amt + disc > balance) { showToast(`Payment + discount is more than the balance of ${formatRs(balance)}`); return }
-    if (amt + disc < balance && !newPayment.shortReason) { showToast(`Say why ${formatRs(balance - amt - disc)} is left — pay later, or a credit note coming`); return }
+    if (leftAfterRounding(balance - amt - disc) > 0 && !newPayment.shortReason) { showToast(`Say why ${formatRs(balance - amt - disc)} is left — pay later, or a credit note coming`); return }
     if (amt > 0 && String(newPayment.method).toLowerCase().includes('cheque') && !newPayment.reference.trim()) {
       showToast('⚠️ Enter the cheque number — a cheque without one cannot be traced'); return
     }
@@ -332,7 +333,7 @@ export default function TabSuppliers({ vendor, showToast, staffRole }: Props) {
           amount: amt,
           discount: disc,
           discount_no_credit_note: disc > 0 && newPayment.discountConfirmed,
-          short_reason: amt + disc < balance ? newPayment.shortReason : 'later',
+          short_reason: leftAfterRounding(balance - amt - disc) > 0 ? newPayment.shortReason : 'later',
         }),
       })
       const d = await res.json()
@@ -379,7 +380,7 @@ export default function TabSuppliers({ vendor, showToast, staffRole }: Props) {
     let current = 0, b30 = 0, b60 = 0, b60plus = 0
     for (const inv of invList) {
       if (inv.status === 'paid') continue
-      const balance = (inv.amount ?? 0) - (inv.amount_paid ?? 0)
+      const balance = supplierBillOwed(inv)
       if (balance <= 0) continue
       const overdueDays = daysBetween(inv.due_date, today)
       if (overdueDays <= 0) current += balance
@@ -479,7 +480,7 @@ export default function TabSuppliers({ vendor, showToast, staffRole }: Props) {
         const paperless = supplierVat && noNote
         const expectedRate = supplierVat && !noNote ? vatRate : 0
         const outstanding = (creditNoteFor.amount ?? 0) - (creditNoteFor.amount_paid ?? 0) - (creditNoteFor.credit_total ?? 0)
-        const tooBig = net + vat > outstanding
+        const tooBig = net + vat > outstanding + BILL_ROUNDING_RS
         return (
           <Modal title={`${supplierVat && !paperless ? 'Credit note' : 'Discount'} against ${creditNoteFor.invoice_no}`} onClose={() => setCreditNoteFor(null)}>
             {supplierVat && (
@@ -806,10 +807,10 @@ export default function TabSuppliers({ vendor, showToast, staffRole }: Props) {
             const inv = showRecordPayment
             const alreadyPaid = inv.amount_paid ?? 0
             const credited = inv.credit_total ?? 0
-            const balance = inv.amount - alreadyPaid - credited
+            const balance = supplierBillOwed(inv)
             const payAmt = Math.round(Number(newPayment.amount) || 0)
             const discAmt = Math.round(Number(newPayment.discount) || 0)
-            const leftAfter = balance - payAmt - discAmt
+            const leftAfter = leftAfterRounding(balance - payAmt - discAmt, payAmt + discAmt > 0)
             return (
               <>
                 {/* Invoice summary */}
@@ -1251,7 +1252,7 @@ function InvoiceListView({
                   const credited = inv.credit_total ?? 0
                   // Credit notes settle the bill without cash moving — they
                   // come off the balance exactly as a payment does.
-                  const balance = inv.amount - amtPaid - credited
+                  const balance = supplierBillOwed(inv)
                   const overdueDays = inv.status === 'overdue' ? daysBetween(inv.due_date, today) : 0
                   return (
                     <tr key={inv.id} className="border-t border-slate-100 hover:bg-slate-50 transition-colors">

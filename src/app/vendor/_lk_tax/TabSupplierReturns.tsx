@@ -1,4 +1,5 @@
 'use client'
+import { supplierBillOwed } from '@/lib/supplierBalance'
 import { colomboToday } from '@/lib/dates'
 import { returnLoss, CREDIT_NOTE_MONTHS, type NoteWindow } from '@/lib/supplierReturnVat'
 import { useState, useEffect, useRef } from 'react'
@@ -945,7 +946,7 @@ function SettlementModal({
       .then(r => r.json())
       .then(j => {
         const open = (j.invoices || []).filter((i: any) =>
-          (Number(i.amount_paid || 0) + Number(i.credit_total || 0)) < Number(i.amount || 0))
+          supplierBillOwed(i) > 0)
         setInvoices(open)
         if (open.length > 0) setInvoiceId(open[0].id)
         else if (method === 'invoice') setMethod('cash')
@@ -1074,7 +1075,7 @@ function SettlementModal({
                   <select value={invoiceId} onChange={e => setInvoiceId(e.target.value)}
                     className="w-full px-3 py-2 rounded-lg border-2 border-slate-200 text-sm outline-none focus:border-blue-400">
                     {invoices.map((i: any) => {
-                      const left = Number(i.amount || 0) - Number(i.amount_paid || 0) - Number(i.credit_total || 0)
+                      const left = supplierBillOwed(i)
                       return <option key={i.id} value={i.id}>{i.invoice_no} — {formatRs(left)} still owing</option>
                     })}
                   </select>

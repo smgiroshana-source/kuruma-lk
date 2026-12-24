@@ -1,3 +1,4 @@
+import { supplierBillOwed } from '@/lib/supplierBalance'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabase } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -266,7 +267,7 @@ export async function GET(req: NextRequest) {
     // pay and never overdue, but chased until the note is entered
     const cnExpected = { count: 0, amount: 0, oldestDays: 0, supplier: '' }
     for (const inv of (payRows || [])) {
-      const owedHere = parseInt(inv.amount || 0) - parseInt(inv.amount_paid || 0) - parseInt(inv.credit_total || 0)
+      const owedHere = supplierBillOwed(inv)
       const cnHere = Math.min(parseInt((inv as any).cn_expected_amount || 0), Math.max(0, owedHere))
       if (cnHere > 0) {
         cnExpected.count++; cnExpected.amount += cnHere

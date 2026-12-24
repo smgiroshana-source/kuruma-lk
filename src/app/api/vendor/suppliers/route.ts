@@ -1,3 +1,4 @@
+import { supplierBillOwed } from '@/lib/supplierBalance'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabase } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -77,7 +78,7 @@ export async function GET() {
     }
     // Supplier credit notes settle a payable without any cash moving, so they
     // count against what is owed exactly as a payment does.
-    const owed = (inv.amount as number) - (inv.amount_paid as number) - ((inv.credit_total as number) || 0)
+    const owed = supplierBillOwed(inv)
     agg[sid].total_owed += owed
     const cn = Math.min(Number((inv as any).cn_expected_amount || 0), Math.max(0, owed))
     const payable = owed - cn

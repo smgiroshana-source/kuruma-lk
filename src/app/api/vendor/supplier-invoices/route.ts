@@ -1,3 +1,4 @@
+import { supplierBillOwed } from '@/lib/supplierBalance'
 import { NextRequest, NextResponse } from 'next/server'
 import { roleAllows, forbidden, pgSafe, isUUID, MAX_UPLOAD_BYTES } from '@/lib/security'
 import { createServerSupabase } from '@/lib/supabase/server'
@@ -107,7 +108,7 @@ export async function GET(req: NextRequest) {
       (inv) =>
         (inv.status === 'unpaid' || inv.status === 'partial') &&
         (inv.due_date as string) < today &&
-        ((inv.amount_paid as number) + (((inv as any).credit_total as number) || 0) + (((inv as any).cn_expected_amount as number) || 0)) < (inv.amount as number)
+        supplierBillOwed(inv as any) > (((inv as any).cn_expected_amount as number) || 0)
     )
     .map((inv) => inv.id as string)
 
@@ -354,7 +355,7 @@ export async function POST(req: NextRequest) {
 
     // Credit notes already came off the bill — paying the full invoice value
     // after a discount would overpay the supplier.
-    const remaining = (invoice.amount as number) - (invoice.amount_paid as number) - (((invoice as any).credit_total as number) || 0)
+    const remaining = supplierBillOwed(invoice as any)
     if (amount + discount > remaining) {
       return NextResponse.json(
         { error: discount > 0

@@ -11,11 +11,12 @@
 // Server rules live in src/lib/supplierPay.ts (pay_bills): oldest bill first,
 // everything undone if any part fails.
 
+import { supplierBillOwed, leftAfterRounding } from '@/lib/supplierBalance'
 import { useEffect, useMemo, useState } from 'react'
 import { Modal, Spinner, formatRs, todayStr } from './CashModals'
 
 type Step = 'suppliers' | 'bills' | 'pay' | 'slip'
-const owedOf = (i: any) => Number(i.amount || 0) - Number(i.amount_paid || 0) - Number(i.credit_total || 0)
+const owedOf = supplierBillOwed
 const payableOf = (i: any) => Math.max(0, owedOf(i) - Number(i.cn_expected_amount || 0))
 const dmy = (d?: string | null) => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : ''
 
@@ -83,7 +84,7 @@ export default function SupplierPayModal({ amount, onClose, onSaved, showToast }
   const selectedTotal = chosen.reduce((t, b) => t + payableOf(b), 0)
   const payNum = Math.max(0, Math.round(Number(amt) || 0))
   const discNum = Math.max(0, Math.round(Number(discount) || 0))
-  const left = selectedTotal - payNum - discNum
+  const left = leftAfterRounding(selectedTotal - payNum - discNum, payNum + discNum > 0)
 
   // The same walk the server makes: money first, then the discount, oldest bill first
   const preview = useMemo(() => {
@@ -92,7 +93,7 @@ export default function SupplierPayModal({ amount, onClose, onSaved, showToast }
       const room = payableOf(b)
       const pay = Math.min(cash, room); cash -= pay
       const d = Math.min(disc, room - pay); disc -= d
-      return { b, pay, d, left: room - pay - d }
+      return { b, pay, d, left: leftAfterRounding(room - pay - d, pay + d > 0) }
     })
   }, [chosen, payNum, discNum])
 

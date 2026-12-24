@@ -1,3 +1,4 @@
+import { BILL_ROUNDING_RS } from '@/lib/supplierBalance'
 import { NextRequest, NextResponse } from 'next/server'
 import { roleAllows, forbidden, pgSafe, isUUID, MAX_UPLOAD_BYTES } from '@/lib/security'
 import { createServerSupabase } from '@/lib/supabase/server'
@@ -154,7 +155,8 @@ export async function POST(req: NextRequest) {
       // Credits plus payments can never exceed the invoice — that would mean
       // the supplier owes us money, which is a refund, not a credit note.
       const room = Number(inv.amount || 0) - Number(inv.amount_paid || 0) - Number(inv.credit_total || 0)
-      if (net + vat > room) {
+      // Rs.1 over is their cents rounding up, not too much credit
+      if (net + vat > room + BILL_ROUNDING_RS) {
         return NextResponse.json({
           error: `This note credits Rs.${(net + vat).toLocaleString()} but only Rs.${room.toLocaleString()} is left outstanding on that invoice. Check you picked the right invoice.`,
         }, { status: 400 })

@@ -1,3 +1,5 @@
+import { supplierBillOwed } from '@/lib/supplierBalance'
+
 /**
  * Re-derive a supplier invoice's credit_total and status from the credit notes
  * actually on file.
@@ -16,7 +18,7 @@ export async function recomputeSupplierInvoice(admin: any, vendorId: string, inv
     .select('total_amount').eq('supplier_invoice_id', invoiceId).eq('vendor_id', vendorId)
   const creditTotal = (notes || []).reduce((t: number, n: any) => t + Number(n.total_amount || 0), 0)
   const settled = Number(inv.amount_paid || 0) + creditTotal
-  const owed = Number(inv.amount || 0) - settled
+  const owed = supplierBillOwed({ amount: inv.amount, amount_paid: inv.amount_paid, credit_total: creditTotal })
   // "Credit note expected" (2026-09-30) can never be more than is still owed,
   // and goes once nothing is owed. The part waiting on a note is not money to
   // pay, so it never makes the bill overdue.

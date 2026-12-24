@@ -7,6 +7,7 @@
 // must settle by the same rule, so the rule lives here and both call it.
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { supplierBillOwed } from '@/lib/supplierBalance'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { recomputeSupplierInvoice } from '@/lib/supplierInvoice'
 
@@ -37,7 +38,7 @@ export async function applySupplierAdvance(admin: Admin, vendorId: string, invoi
     .select('id, supplier_id, amount, amount_paid, credit_total, status')
     .eq('id', invoiceId).eq('vendor_id', vendorId).single()
   if (!inv) return { applied: 0, remaining: 0 }
-  const owed = Number(inv.amount) - Number(inv.amount_paid || 0) - Number(inv.credit_total || 0)
+  const owed = supplierBillOwed(inv)
   if (owed <= 0) return { applied: 0, remaining: 0 }
 
   const { data: sup } = await admin.from('suppliers').select('advance_balance').eq('id', inv.supplier_id).eq('vendor_id', vendorId).single()
