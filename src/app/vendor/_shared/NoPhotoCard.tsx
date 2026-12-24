@@ -1,13 +1,13 @@
 'use client'
 // ── Shared by BOTH vendors (Sakura + WHEEL MART) — keep vendor-neutral ────────
 // "No photo yet" on the dashboard (owner, 2026-12-24): items in stock that
-// customers see on kuruma.lk without a photo. Sold-out and hidden items are
-// left out; consumables are in, because the storefront shows them. Tapping an
-// item opens the Browse & Count photo window (CountPhotoViewer) to add one,
-// and the item leaves the list on the quiet refresh. Worked out from the
-// products already loaded: no server calls.
+// customers see on kuruma.lk without a photo. Sold-out and hidden items, brand
+// new tyres and consumables are left out (needsPhoto). Tapping an item opens
+// the Browse & Count photo window (CountPhotoViewer) to add one, and the item
+// leaves the list on the quiet refresh. Worked out from the products already
+// loaded: no server calls.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { isOnHand } from '@/lib/countCoverage'
+import { needsPhoto } from '@/lib/countCoverage'
 import CountPhotoViewer from './CountPhotoViewer'
 import { useIncremental } from './useIncremental'
 
@@ -21,7 +21,7 @@ export default function NoPhotoCard({ products, onChanged, showToast }: { produc
 
   // Along the racks, so staff can walk the list; no location last
   const list = useMemo(() => products
-    .filter(p => isOnHand(p) && !(Number(p.image_count) > 0))
+    .filter(needsPhoto)
     .map(p => ({ p, loc: where(p) }))
     .sort((a, b) => Number(!a.loc) - Number(!b.loc) || a.loc.localeCompare(b.loc, 'en', { numeric: true }) || String(a.p.name).localeCompare(String(b.p.name), 'en', { numeric: true })), [products])
   const row = ({ p, loc }: Row) => (
